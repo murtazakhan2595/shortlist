@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { htmlToText } from "@/lib/html";
+import { isNightlySource } from "@/lib/source-names";
 import { ASHBY_SOURCE } from "@/server/ashby";
 import { GREENHOUSE_SOURCE } from "@/server/greenhouse";
 import { fetchHackerNewsPosts, HACKER_NEWS_SOURCE, hackerNewsPostUrl, type HackerNewsPost } from "@/server/hacker-news";
@@ -24,10 +25,11 @@ import { queueScoring } from "./score-listings";
 
 const SOURCES = [HIMALAYAS_SOURCE, HACKER_NEWS_SOURCE, GREENHOUSE_SOURCE, LEVER_SOURCE, ASHBY_SOURCE] as const;
 type Source = (typeof SOURCES)[number];
+const RUN_ORDER = SOURCES.filter(isNightlySource);
 
 const FetchListingsPayloadSchema = z.object({
   runId: z.uuid(),
-  source: z.enum(SOURCES).default(SOURCES[0]),
+  source: z.enum(SOURCES).default(RUN_ORDER[0]),
   readSoFar: z.number().int().min(0).default(0),
   /** Where a source read over several calls goes on from. */
   after: z.string().optional(),
@@ -84,7 +86,7 @@ async function queueNextSourceOrScore({ runId, source, readSoFar, after }: Fetch
     await enqueueStep(STEP_NAMES.fetchListings, { runId, source, readSoFar, after });
     return;
   }
-  const next = SOURCES[SOURCES.indexOf(source) + 1];
+  const next = RUN_ORDER[RUN_ORDER.indexOf(source) + 1];
   if (next) {
     await enqueueStep(STEP_NAMES.fetchListings, { runId, source: next, readSoFar });
     return;

@@ -15,6 +15,11 @@ import { getAdminClient } from "@/server/supabase/admin";
 import { TEST_RUN_STARTED_AT } from "./test-runs";
 
 // The SQL rules are tested in supabase/tests/database/listings.test.sql.
+// Every source is read here, paused or not, so the whole chain stays tested for when one is read again.
+vi.mock("@/lib/source-names", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/source-names")>()),
+  isNightlySource: () => true,
+}));
 const himalayasJobs = vi.hoisted(() => ({ value: [] as unknown[] }));
 vi.mock("@/server/himalayas", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/himalayas")>()),
