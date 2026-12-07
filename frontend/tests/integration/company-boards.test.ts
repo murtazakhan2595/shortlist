@@ -18,6 +18,13 @@ vi.mock("@/server/greenhouse", async (importOriginal) => ({
 const readBoard = vi.mocked(fetchGreenhouseBoard);
 const readJob = vi.mocked(fetchGreenhouseJob);
 
+// Board sources are paused for now; the lists are tested as if they were read, and once paused.
+const boardsRead = vi.hoisted(() => ({ value: true }));
+vi.mock("@/lib/source-names", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/source-names")>()),
+  isNightlySource: () => boardsRead.value,
+}));
+
 const queued = vi.hoisted((): { step: string; payload: unknown }[] => []);
 vi.mock("@/server/queue/queue", () => ({
   enqueueStep: async (step: string, payload: unknown) => queued.push({ step, payload }),
@@ -31,6 +38,7 @@ afterEach(() => {
   readBoard.mockReset();
   readJob.mockReset();
   queued.length = 0;
+  boardsRead.value = true;
 });
 
 afterAll(async () => {
@@ -102,6 +110,16 @@ test("adds new boards from the lists without changing those already checked", as
     { slug: listed, status: "unchecked" },
   ]);
   expect(queued).toEqual([{ step: "check_boards", payload: {} }]);
+});
+
+test("while every board source is paused, the lists are not loaded and no check is queued", async () => {
+  boardsRead.value = false;
+  const download = vi.spyOn(globalThis, "fetch");
+
+  await loadBoardLists();
+
+  expect(download).not.toHaveBeenCalled();
+  expect(queued).toEqual([]);
 });
 
 test("adds the boards that kept listings link to", async () => {

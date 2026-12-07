@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { mapConcurrently } from "@/lib/concurrency";
 import { htmlToText } from "@/lib/html";
+import { isNightlySource } from "@/lib/source-names";
 import { type AshbyCompensationComponent, type AshbyJob, ASHBY_SOURCE, fetchAshbyBoard } from "@/server/ashby";
 import { fetchGreenhouseBoard, fetchGreenhouseJob, GREENHOUSE_SOURCE, type GreenhouseJob, greenhouseSourceId } from "@/server/greenhouse";
 import { jobKey } from "@/server/job-key";
@@ -91,6 +92,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const CheckBoardsPayloadSchema = z.object({ checked: z.number().int().min(0).default(0) });
 
 export async function loadBoardLists(): Promise<void> {
+  // With every board source paused, the watchlist is left as it is until one is read again.
+  if (!BOARD_PROVIDERS.some(isNightlySource)) return;
   for (const provider of BOARD_PROVIDERS) {
     const response = await fetch(`${BOARD_LIST_URL}/${provider}_companies.json`, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`Could not download the ${provider} board list: ${response.status}`);

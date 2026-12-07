@@ -40,6 +40,7 @@ export type Database = {
           subject: string | null
           writer_lease_until: string | null
         }
+        ComputedFields: never
         Insert: {
           blocked_reason?: string | null
           body?: string | null
@@ -145,6 +146,7 @@ export type Database = {
           run_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           company?: string | null
           contact_email?: string | null
@@ -198,6 +200,7 @@ export type Database = {
           slug: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string | null
           company?: string | null
@@ -229,6 +232,7 @@ export type Database = {
           storage_path: string
           variant: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_name: string
@@ -256,6 +260,7 @@ export type Database = {
           name: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -281,17 +286,18 @@ export type Database = {
           failed_at: string
           id: string
           message_id: number
-          payload: Json
+          payload: NonNullable<Json>
           queue: string
           step: string
         }
+        ComputedFields: never
         Insert: {
           attempts: number
           error: string
           failed_at?: string
           id?: string
           message_id: number
-          payload: Json
+          payload: NonNullable<Json>
           queue: string
           step: string
         }
@@ -301,7 +307,7 @@ export type Database = {
           failed_at?: string
           id?: string
           message_id?: number
-          payload?: Json
+          payload?: NonNullable<Json>
           queue?: string
           step?: string
         }
@@ -319,6 +325,7 @@ export type Database = {
           question: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           answer?: string | null
           application_id: string
@@ -382,6 +389,7 @@ export type Database = {
           top_rank: number | null
           url: string
         }
+        ComputedFields: never
         Insert: {
           categories?: string[]
           company: string
@@ -470,6 +478,7 @@ export type Database = {
           run_id: string | null
           step: string
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           cache_write_tokens?: number
@@ -533,6 +542,7 @@ export type Database = {
           started_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           applications_prepared?: number
           finished_at?: string | null
@@ -567,6 +577,7 @@ export type Database = {
           reasons: string
           score: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           cv_variant?: string | null
@@ -613,6 +624,7 @@ export type Database = {
           owner_user_id: string | null
           pay_floor_usd_month: number
         }
+        ComputedFields: never
         Insert: {
           blocked_companies?: string[]
           daily_target?: number
@@ -642,6 +654,7 @@ export type Database = {
           provider: string
           step: string
         }
+        ComputedFields: never
         Insert: {
           effort: string
           model: string
@@ -667,6 +680,7 @@ export type Database = {
           name: string | null
           version: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       monthly_spend: {
@@ -676,6 +690,7 @@ export type Database = {
           month: string | null
           step: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -704,7 +719,10 @@ export type Database = {
         Args: { message_id: number; queue_name: string }
         Returns: undefined
       }
-      delete_expired_listings: { Args: never; Returns: number }
+      delete_expired_listings: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       enqueue_step: {
         Args: {
           payload: Json
@@ -725,7 +743,7 @@ export type Database = {
         }
         Returns: undefined
       }
-      gmail_token: { Args: never; Returns: string }
+      gmail_token: { Args: Record<PropertyKey, never>; Returns: string }
       job_slug: { Args: { name: string }; Returns: string }
       queue_length: { Args: { queue_name: string }; Returns: number }
       read_next_step: {
@@ -751,8 +769,8 @@ export type Database = {
         }
         Returns: string
       }
-      start_daily_run: { Args: never; Returns: string }
-      wake_worker: { Args: never; Returns: undefined }
+      start_daily_run: { Args: Record<PropertyKey, never>; Returns: string }
+      wake_worker: { Args: Record<PropertyKey, never>; Returns: undefined }
     }
     Enums: {
       [_ in never]: never
