@@ -188,6 +188,7 @@ type ApplicationFields = {
   blocked_reason?: string;
   cv_file_id?: string;
   recipient_email?: string;
+  gmail_draft_id?: null;
   subject?: string;
   body?: string;
 };
@@ -206,7 +207,8 @@ async function assertMayApply(listingId: string): Promise<void> {
 }
 
 // One application per job: an earlier draft or form for the same job is updated, not repeated.
-async function record(listingId: string, fields: ApplicationFields): Promise<void> {
+/** applicationId picks the row to update, for a job with a nightly email draft. */
+async function record(listingId: string, fields: ApplicationFields, applicationId?: string): Promise<void> {
   const { data: listing, error } = await db
     .from("listings")
     .select("title, company, description")
@@ -224,8 +226,9 @@ async function record(listingId: string, fields: ApplicationFields): Promise<voi
     .maybeSingle();
   if (existing.error) throw new Error(`Could not look for the job's application: ${existing.error.message}`);
 
-  const saved = existing.data
-    ? await db.from("applications").update(fields).eq("id", existing.data.id)
+  const rowId = applicationId ?? existing.data?.id;
+  const saved = rowId
+    ? await db.from("applications").update(fields).eq("id", rowId)
     : await db.from("applications").insert({
         listing_id: listingId,
         fingerprint: `bot:listing:${listingId}`,
@@ -293,19 +296,26 @@ async function email(
   // The nightly run may have left a draft for this job. Gone from Gmail means the owner sent it by hand.
   const draft = await db
     .from("applications")
-    .select("gmail_draft_id")
+    .select("id, gmail_draft_id")
     .eq("listing_id", listingId)
     .not("gmail_draft_id", "is", null)
     .maybeSingle();
   if (draft.error) throw new Error(`Could not look for an earlier draft: ${draft.error.message}`);
   const oldDraftId = draft.data?.gmail_draft_id;
+  const draftRowId = draft.data?.id;
+  // Deleted unsent looks the same, as gmail.compose cannot read Sent mail; that costs one job, never a second email.
   if (oldDraftId && !(await draftExists(accessToken, oldDraftId))) {
-    await record(listingId, {
-      route: "email",
-      status: "sent",
-      sent_at: new Date().toISOString(),
-      recipient_email: listing.contact_email,
-    });
+    await record(
+      listingId,
+      {
+        route: "email",
+        status: "sent",
+        sent_at: new Date().toISOString(),
+        recipient_email: listing.contact_email,
+        gmail_draft_id: null,
+      },
+      draftRowId,
+    );
     console.log("The owner already sent this job's draft by hand: recorded as sent, nothing sent now.");
     return;
   }
@@ -323,22 +333,37 @@ async function email(
   });
   // The email is out: a failure from here on must not look like a failed send, or the bot would send it again.
   try {
-    await record(listingId, {
-      route: "email",
-      status: "sent",
-      sent_at: new Date().toISOString(),
-      claims: claims || null,
-      cv_file_id: file.id,
-      recipient_email: listing.contact_email,
-      subject,
-      body,
-    });
-    if (oldDraftId) await deleteDraft(accessToken, oldDraftId);
+    await record(
+      listingId,
+      {
+        route: "email",
+        status: "sent",
+        sent_at: new Date().toISOString(),
+        claims: claims || null,
+        cv_file_id: file.id,
+        recipient_email: listing.contact_email,
+        subject,
+        body,
+      },
+      draftRowId,
+    );
   } catch (error) {
     console.log(
       `Sent to ${listing.contact_email}, but not recorded (${error instanceof Error ? error.message : error}). Do not send it again.`,
     );
     return;
+  }
+  // Left in Gmail, the old draft could be sent by hand later: a second email to the same person.
+  if (oldDraftId && draftRowId) {
+    try {
+      await deleteDraft(accessToken, oldDraftId);
+      await db.from("applications").update({ gmail_draft_id: null }).eq("id", draftRowId);
+    } catch (error) {
+      console.log(
+        `Sent to ${listing.contact_email} and recorded, but delete the old draft in Gmail by hand (${error instanceof Error ? error.message : error}).`,
+      );
+      return;
+    }
   }
   console.log(`Sent to ${listing.contact_email}.`);
 }
