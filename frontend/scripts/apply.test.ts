@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { botPrompt, linkedinJobId, profileParts, timeZoneMention } from "./apply";
+import { botPrompt, linkedinJobId, profileParts, replySearch, timeZoneMention } from "./apply";
 
 vi.mock("@/server/supabase/admin", () => ({ getAdminClient: () => ({}) }));
 
@@ -46,5 +46,17 @@ describe("linkedinJobId", () => {
   test("refuses any other address", () => {
     expect(linkedinJobId("https://evil.example/jobs/view/4123456789")).toBeNull();
     expect(linkedinJobId("https://www.linkedin.com/feed/update/123")).toBeNull();
+  });
+});
+
+describe("replySearch", () => {
+  test("looks only for mail from the companies and addresses applied to", () => {
+    expect(
+      replySearch([
+        { company: "Acme", emailedTo: "jobs@acme.example" },
+        { company: "Kaida", emailedTo: "max@gmail.com" },
+        { company: 'Bad "} OR {in:anywhere', emailedTo: null },
+      ]),
+    ).toBe('newer_than:60d -from:me {from:acme.example "Acme" from:max@gmail.com "Kaida" "Bad  OR in:anywhere"}');
   });
 });

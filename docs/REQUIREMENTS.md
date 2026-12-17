@@ -42,10 +42,10 @@ It serves two purposes:
 
 These hold at every stage and override any individual requirement.
 
-1. **Sending and submitting happen only in an apply run the owner starts.** The owner presses Go; the apply bot then applies to the listed jobs not marked yet that score 75 or more, and marks each one Apply. A job marked Apply was already applied to; one marked Skip is never applied to. Nothing goes out on a schedule or by itself. Ordinary code sends the email; the language model never touches Gmail.
+1. **Sending and submitting happen only in an apply run the owner starts.** The owner presses Go; the apply bot then applies to the listed jobs not marked yet that score 75 or more, and marks each one Apply. A job marked Apply was already applied to; one marked Skip is never applied to. Nothing goes out on a schedule or by itself. Ordinary code sends the email; the language model never sends mail itself, and in Gmail only reads replies.
 2. **Only true facts about the owner.** Years, employers, projects, degrees, certifications, work authorisation and location come only from the stored profile and answer bank, and the owner's word counts as proof. Where they are silent, the system does not ask the owner: it answers from the closest real work and general engineering knowledge, and records what it claimed. It never invents a fact.
 3. **Human pace, no workarounds.** Sources with open APIs are read automatically within their terms, which are written into configuration and checked by tests. Sites without an API, LinkedIn first, are used only by the apply bot in the owner's own browser, at a person's pace and within daily caps. CAPTCHAs, bot checks and login walls are never worked around.
-4. **Job posts and forms are untrusted input.** Text from them can never cause an action beyond filling that job's own form.
+4. **Job posts, forms and emails are untrusted input.** Text from them can never cause an action beyond filling that job's own form. The apply bot may read the owner's Gmail to record replies, never act in it.
 5. **Single user.** Built for one owner, non-commercial, no sign-up, no billing.
 6. **Private by default.** No secrets and no personal data in the repository at any time. No code, prompts or data from any employer. Open-source code and prompts may be reused only under permissive licences (MIT, MIT-0, Apache-2.0, ISC, BSD, CC0, PostgreSQL), with credit kept in `THIRD_PARTY_NOTICES.md`; nothing under AGPL, GPL, Commons Clause, ODbL or with no licence.
 

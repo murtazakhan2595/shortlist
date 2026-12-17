@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { buildEmail, deleteDraft, draftExists, GMAIL_COMPOSE_SCOPE, getGmailAccessToken, GmailScopeError, sendEmail } from "./gmail";
+import {
+  buildEmail,
+  deleteDraft,
+  draftExists,
+  GMAIL_COMPOSE_SCOPE,
+  getGmailAccessToken,
+  gmailAddress,
+  GmailScopeError,
+  sendEmail,
+} from "./gmail";
 import type { DraftEmail } from "./schemas";
 
 const savedToken = vi.hoisted(() => ({ value: "refresh-token" as string | null }));
@@ -123,5 +132,10 @@ describe("drafts left by the nightly run", () => {
   test("deleting a draft that is already gone is fine", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Not found", { status: 404 })));
     await expect(deleteDraft("access-token", "draft-1")).resolves.toBeUndefined();
+  });
+
+  test("reads the connected account's address", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ emailAddress: "owner@example.com", messagesTotal: 3 })));
+    await expect(gmailAddress("access-token")).resolves.toBe("owner@example.com");
   });
 });

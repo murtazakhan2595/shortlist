@@ -18,7 +18,9 @@ On the Jobs page, **Apply** means the owner already applied and **Skip** means n
 - [x] Jobs page: a LinkedIn tab shows the jobs the bot saved, each night from its start to the next night
 - [x] Company boards (Greenhouse, Lever, Ashby) read again each night; the bot applies to them well
 - [ ] Sources back: Himalayas (needs an account the owner makes), Wellfound, RemoteOK and Jobicy (9.10)
-- [ ] Gmail reply tracking: read-only Gmail access (the owner reconnects Gmail once), replies matched to applications (thread for emails, company and domain for forms), statuses replied, interview or rejected, and the reply rate per channel on Home (9.9)
+  Checked 2026-12-18: RemoteOK lists about 100 jobs over five days, 61 of them US only; Jobicy has 33 open anywhere in seven days, 6 in software. Low yield, so LinkedIn volume comes first.
+- [x] Replies: each run ends by reading the owner's Gmail in the browser (read-only) and recording replied or interview with `apply reply`; Reports shows the reply rate per source. No new Gmail permission needed (9.9)
+- [ ] A `rejected` status, so rejections are told apart from other replies (needs a migration; ask the owner before db push)
 
 ## Later
 

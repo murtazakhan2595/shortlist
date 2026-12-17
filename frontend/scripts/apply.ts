@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isBlockedCompany } from "@/features/discovery/steps/eligibility";
 import { FINISHED_STATUSES, LINKEDIN_DAILY_CAP, selectWaitingListings, waitingJobs } from "@/lib/apply-queue";
-import { deleteDraft, draftExists, getGmailAccessToken, sendEmail } from "@/server/gmail/gmail";
+import { deleteDraft, draftExists, getGmailAccessToken, gmailAddress, sendEmail } from "@/server/gmail/gmail";
 import { loadOwnerMaterial } from "@/server/owner-material";
 import { jobKey } from "@/server/job-key";
 import { getAdminClient } from "@/server/supabase/admin";
@@ -126,7 +126,8 @@ async function jobs(): Promise<void> {
     .from("applications")
     .select("id, listings!inner (source)", { count: "exact", head: true })
     .eq("listings.source", "linkedin")
-    .eq("status", "sent")
+    // A reply moves a sent application on, and it still counts against the day's cap.
+    .in("status", ["sent", "replied", "interview"])
     .gte("sent_at", startOfToday.toISOString());
   if (linkedin.error) throw new Error(`Could not count today's LinkedIn applications: ${linkedin.error.message}`);
 
@@ -483,6 +484,73 @@ async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant:
   console.log(`Saved as ${listingId}.`);
 }
 
+// Replies are read in the owner's Gmail in the browser, as a person would: the app's Gmail access can only
+// write drafts and send. A rejection counts as a reply; an automatic receipt does not.
+const REPLY_STATUSES = ["replied", "interview"];
+const REPLY_LOOKBACK_DAYS = 60;
+
+async function replies(): Promise<void> {
+  const since = new Date(Date.now() - REPLY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const accessToken = await getGmailAccessToken();
+  if (!accessToken) throw new Error("Gmail is not connected: connect it in Settings.");
+  const [address, sentApplications] = await Promise.all([
+    gmailAddress(accessToken),
+    db
+      .from("applications")
+      .select("id, status, route, recipient_email, job_company, job_role, sent_at, listings (company, title, url)")
+      .in("status", ["sent", "replied"])
+      .or(`sent_at.gte.${since},sent_at.is.null`)
+      .order("sent_at", { ascending: false }),
+  ]);
+  if (sentApplications.error) throw new Error(`Could not load the sent applications: ${sentApplications.error.message}`);
+  const applications = sentApplications.data.map((application) => ({
+    id: application.id,
+    status: application.status,
+    route: application.route,
+    company: application.listings?.company ?? application.job_company,
+    role: application.listings?.title ?? application.job_role,
+    emailedTo: application.recipient_email,
+    sentOn: application.sent_at?.slice(0, 10) ?? null,
+    url: application.listings?.url ?? null,
+  }));
+  console.log(JSON.stringify({ gmail: address, search: replySearch(applications), applications }, null, 2));
+}
+
+const FREE_MAIL = /^(gmail|googlemail|outlook|hotmail|yahoo|proton|protonmail|icloud)\./i;
+
+// The Gmail search the bot opens: only mail from the companies applied to, so the rest of the inbox stays
+// out of view. Gmail reads {a b} as "a or b".
+export function replySearch(applications: { company: string | null; emailedTo: string | null }[]): string {
+  const terms = new Set<string>();
+  for (const { company, emailedTo } of applications) {
+    const domain = emailedTo?.split("@")[1]?.toLowerCase();
+    if (domain && !FREE_MAIL.test(domain)) terms.add(`from:${domain}`);
+    else if (emailedTo) terms.add(`from:${emailedTo.toLowerCase()}`);
+    const name = company?.replace(/["{}()]/g, "").trim();
+    if (name) terms.add(`"${name}"`);
+  }
+  return `newer_than:${REPLY_LOOKBACK_DAYS}d -from:me {${[...terms].join(" ")}}`;
+}
+
+async function reply(applicationId: string, status: string): Promise<void> {
+  if (!REPLY_STATUSES.includes(status)) throw new Error(`--status must be one of: ${REPLY_STATUSES.join(", ")}`);
+  const run = await db.from("runs").select("id").eq("kind", "apply").eq("status", "running").maybeSingle();
+  if (run.error) throw new Error(`Could not check the run: ${run.error.message}`);
+  if (!run.data) throw new Error("No apply run is running: the owner has not pressed Go.");
+  // Only forward: sent to replied or interview, replied to interview.
+  const from = status === "interview" ? ["sent", "replied"] : ["sent"];
+  const { data, error } = await db
+    .from("applications")
+    .update({ status })
+    .eq("id", applicationId)
+    .in("status", from)
+    .select("id");
+  if (error) throw new Error(`Could not record the reply: ${error.message}`);
+  console.log(
+    data.length > 0 ? `Recorded as ${status}.` : `Not changed: application ${applicationId} is not ${from.join(" or ")}.`,
+  );
+}
+
 async function finish(summary: string): Promise<void> {
   const { data, error } = await db
     .from("runs")
@@ -547,6 +615,8 @@ const USAGE = `pnpm apply <command>
   email <listingId> --subject .. --body .. --cv .. [--claims ..]   send the job's email
   save-job --url .. --title .. --company .. [--location ..] --description .. --score N --reasons .. --cv ..
                                                 save a LinkedIn job the bot found
+  replies                                       the connected Gmail address and the sent applications to look for replies to
+  reply <applicationId> --status replied|interview   record a reply
   finish --summary ..                           end the running apply run
   install-runner                                start tick every minute with launchd`;
 
@@ -568,6 +638,7 @@ async function main(): Promise<void> {
       description: { type: "string" },
       score: { type: "string" },
       reasons: { type: "string" },
+      status: { type: "string" },
     },
   });
   const [command, listingId] = positionals;
@@ -612,6 +683,10 @@ async function main(): Promise<void> {
         need(values.reasons, "--reasons"),
         need(values.cv, "--cv"),
       );
+    case "replies":
+      return replies();
+    case "reply":
+      return reply(need(listingId, "an application id"), need(values.status, "--status"));
     case "finish":
       return finish(need(values.summary, "--summary"));
     case "install-runner":
