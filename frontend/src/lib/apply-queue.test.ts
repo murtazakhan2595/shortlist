@@ -73,12 +73,20 @@ describe("handedOffJobs", () => {
           { status: "sent", blocked_reason: null },
         ],
       }),
+      listing("being-read", { applications: [{ status: "preparing", blocked_reason: `${NEEDS_YOU}CAPTCHA before submit` }] }),
       listing("new"),
     ];
 
     expect(waitingJobs(listings, 10).map((job) => job.id)).toEqual(["new"]);
     expect(handedOffJobs(listings)).toEqual([
       { id: "captcha", title: "Engineer", company: "Acme", url: "https://jobs.example/captcha", reason: "CAPTCHA before submit" },
+      {
+        id: "being-read",
+        title: "Engineer",
+        company: "Acme",
+        url: "https://jobs.example/being-read",
+        reason: "CAPTCHA before submit",
+      },
     ]);
   });
 });

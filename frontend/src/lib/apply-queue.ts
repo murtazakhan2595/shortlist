@@ -53,21 +53,28 @@ export type WaitingJob = {
   cv: string | null;
 };
 
-function needsYou(listing: ListingRow): string | null {
-  const handedOff = listing.applications.find(
-    (application) => application.status === "ready" && application.blocked_reason?.startsWith(NEEDS_YOU),
-  );
+function needsYou(listing: Pick<ListingRow, "applications">): string | null {
+  const handedOff = listing.applications.find((application) => application.blocked_reason?.startsWith(NEEDS_YOU));
   return handedOff?.blocked_reason?.slice(NEEDS_YOU.length) ?? null;
 }
 
-function isFinished(listing: ListingRow): boolean {
+function isFinished(listing: Pick<ListingRow, "applications">): boolean {
   return listing.applications.some((application) => FINISHED_STATUSES.includes(application.status));
+}
+
+/** Unmarked jobs handed to the owner, expired or not: a form the owner submitted must still be recorded. */
+export function selectHandedOffListings(db: SupabaseClient<Database>) {
+  return db
+    .from("listings")
+    .select("id, title, company, url, applications!inner (status, blocked_reason)")
+    .is("label", null)
+    .like("applications.blocked_reason", `${NEEDS_YOU}%`);
 }
 
 export type HandedOffJob = { id: string; title: string; company: string; url: string; reason: string };
 
 /** Jobs filled in up to a CAPTCHA, waiting for the owner. */
-export function handedOffJobs(listings: ListingRow[]): HandedOffJob[] {
+export function handedOffJobs(listings: Pick<ListingRow, "id" | "title" | "company" | "url" | "applications">[]): HandedOffJob[] {
   return listings.flatMap((listing) => {
     const reason = needsYou(listing);
     if (reason === null || isFinished(listing)) return [];

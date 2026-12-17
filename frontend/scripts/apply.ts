@@ -13,6 +13,7 @@ import {
   handedOffJobs,
   LINKEDIN_DAILY_CAP,
   NEEDS_YOU,
+  selectHandedOffListings,
   selectWaitingListings,
   waitingJobs,
 } from "@/lib/apply-queue";
@@ -140,6 +141,8 @@ async function jobs(): Promise<void> {
     .gte("sent_at", startOfToday.toISOString());
   if (linkedin.error) throw new Error(`Could not count today's LinkedIn applications: ${linkedin.error.message}`);
 
+  const handedOff = await selectHandedOffListings(db);
+  if (handedOff.error) throw new Error(`Could not load the jobs handed to the owner: ${handedOff.error.message}`);
   const settings = await db.from("settings").select("pay_floor_usd_month").single();
   if (settings.error) throw new Error(`Could not read the pay floor: ${settings.error.message}`);
   const accessToken = await getGmailAccessToken();
@@ -147,7 +150,7 @@ async function jobs(): Promise<void> {
     gmail: accessToken ? await gmailAddress(accessToken) : null,
     payFloor: { usdPerMonth: settings.data.pay_floor_usd_month, pkrPerMonth: settings.data.pay_floor_usd_month * PKR_PER_USD },
     linkedinLeftToday: Math.max(0, LINKEDIN_DAILY_CAP - (linkedin.count ?? 0)),
-    needsYou: handedOffJobs(data),
+    needsYou: handedOffJobs(handedOff.data),
     jobs: waitingJobs(data, JOBS_PER_RUN),
   };
   console.log(JSON.stringify(list, null, 2));
@@ -319,8 +322,11 @@ async function sent(listingId: string, claims: string | undefined, cvVariant: st
 
 async function blocked(listingId: string, reason: string): Promise<void> {
   await assertMayApply(listingId);
+  // A job with an address keeps its email route, so its nightly draft row is not turned into a form.
+  const listing = await db.from("listings").select("contact_email").eq("id", listingId).single();
+  if (listing.error) throw new Error(`Could not load the job: ${listing.error.message}`);
   await record(listingId, {
-    route: "form",
+    route: listing.data.contact_email ? "email" : "form",
     status: "blocked",
     blocked_reason: reason,
   });
