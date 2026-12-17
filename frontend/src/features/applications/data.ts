@@ -1,6 +1,13 @@
 import "server-only";
 import { z } from "zod";
-import { selectWaitingListings, waitingJobs } from "@/lib/apply-queue";
+import {
+  type HandedOffJob,
+  handedOffJobs,
+  NEEDS_YOU,
+  selectHandedOffListings,
+  selectWaitingListings,
+  waitingJobs,
+} from "@/lib/apply-queue";
 import { sourceName } from "@/lib/source-names";
 import { requireOwner } from "@/server/auth/require-owner";
 import { findOpenFailures, type OpenFailure } from "@/server/queue/failed-steps";
@@ -93,7 +100,7 @@ export async function getRecentApplications(): Promise<ApplicationSummary[]> {
   const { data, error } = await db
     .from("applications")
     .select(
-      "id, route, status, created_at, gmail_draft_id, job_role, job_company, capture_id, listing_id, captures (role, company), listings (title, company, source, tags, scores (score))",
+      "id, route, status, created_at, gmail_draft_id, blocked_reason, job_role, job_company, capture_id, listing_id, captures (role, company), listings (title, company, source, tags, scores (score))",
     )
     .gte("created_at", since)
     .order("created_at", { ascending: false });
@@ -101,7 +108,8 @@ export async function getRecentApplications(): Promise<ApplicationSummary[]> {
 
   return data.flatMap((row) => {
     const route = row.route === "email" || row.route === "note" || row.route === "form" ? row.route : null;
-    if (!route) return [];
+    // A form the bot left at a CAPTCHA is listed under the Apply bot as Needs you, not as answers to copy.
+    if (!route || row.blocked_reason?.startsWith(NEEDS_YOU)) return [];
     const { captures: capture, listings: listing } = row;
     return [
       {
@@ -128,12 +136,15 @@ export type ApplyPanel = {
   waiting: number;
   /** The newest run, which may still be waiting or running. */
   lastRun: ApplyRun | null;
+  /** Forms the bot filled in up to a CAPTCHA, for the owner to submit. */
+  needsYou: HandedOffJob[];
 };
 
 export async function getApplyPanel(): Promise<ApplyPanel> {
   const { db } = await requireOwner();
-  const [listings, run] = await Promise.all([
+  const [listings, handedOff, run] = await Promise.all([
     selectWaitingListings(db, new Date()),
+    selectHandedOffListings(db),
     db
       .from("runs")
       .select("status, started_at, finished_at, summary")
@@ -143,10 +154,12 @@ export async function getApplyPanel(): Promise<ApplyPanel> {
       .maybeSingle(),
   ]);
   if (listings.error) throw new Error(`Could not load the waiting jobs: ${listings.error.message}`);
+  if (handedOff.error) throw new Error(`Could not load the jobs that need you: ${handedOff.error.message}`);
   if (run.error) throw new Error(`Could not load the last apply run: ${run.error.message}`);
 
   return {
     waiting: waitingJobs(listings.data, Number.POSITIVE_INFINITY).length,
+    needsYou: handedOffJobs(handedOff.data),
     lastRun: run.data && {
       status: run.data.status,
       startedAt: run.data.started_at,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type ListingRow, waitingJobs } from "./apply-queue";
+import { handedOffJobs, type ListingRow, NEEDS_YOU, waitingJobs } from "./apply-queue";
 
 function listing(id: string, overrides: Partial<ListingRow> = {}) {
   return {
@@ -21,9 +21,9 @@ describe("waitingJobs", () => {
   test("leaves out jobs already sent, blocked or skipped, but keeps prepared ones", () => {
     const jobs = waitingJobs(
       [
-        listing("sent", { applications: [{ status: "sent" }] }),
-        listing("blocked", { applications: [{ status: "blocked" }] }),
-        listing("ready", { applications: [{ status: "ready" }] }),
+        listing("sent", { applications: [{ status: "sent", blocked_reason: null }] }),
+        listing("blocked", { applications: [{ status: "blocked", blocked_reason: null }] }),
+        listing("ready", { applications: [{ status: "ready", blocked_reason: null }] }),
         listing("new"),
       ],
       10,
@@ -60,5 +60,33 @@ describe("waitingJobs", () => {
 
     expect(job).toMatchObject({ score: 80, cv: "full_stack" });
     expect(job.location).toHaveLength(120);
+  });
+});
+
+describe("handedOffJobs", () => {
+  test("a job stopped at a CAPTCHA waits for the owner, not for the bot", () => {
+    const listings = [
+      listing("captcha", { applications: [{ status: "ready", blocked_reason: `${NEEDS_YOU}CAPTCHA before submit` }] }),
+      listing("submitted", {
+        applications: [
+          { status: "ready", blocked_reason: `${NEEDS_YOU}CAPTCHA before submit` },
+          { status: "sent", blocked_reason: null },
+        ],
+      }),
+      listing("being-read", { applications: [{ status: "preparing", blocked_reason: `${NEEDS_YOU}CAPTCHA before submit` }] }),
+      listing("new"),
+    ];
+
+    expect(waitingJobs(listings, 10).map((job) => job.id)).toEqual(["new"]);
+    expect(handedOffJobs(listings)).toEqual([
+      { id: "captcha", title: "Engineer", company: "Acme", url: "https://jobs.example/captcha", reason: "CAPTCHA before submit" },
+      {
+        id: "being-read",
+        title: "Engineer",
+        company: "Acme",
+        url: "https://jobs.example/being-read",
+        reason: "CAPTCHA before submit",
+      },
+    ]);
   });
 });

@@ -70,7 +70,7 @@ describe("keeps a listing when in doubt", () => {
     ["one requirement in range among several", { description: "6+ years of backend experience and 2+ years of React experience." }],
     ["the company's age, not the job's", { description: "We have been in business for 10 years in Lahore." }],
     ["pay at the floor", { salary_max: 3000, salary_currency: "USD", salary_period: "month" }],
-    ["pay in an unknown currency", { salary_max: 100_000, salary_currency: "PKR", salary_period: "month" }],
+    ["pay in an unknown currency", { salary_max: 100_000, salary_currency: "INR", salary_period: "month" }],
     ["open to India and Pakistan", { countries: ["India", "Pakistan"] }],
   ])("%s", (_, changes) => {
     expect(decide(changes).eligibility).not.toBe("excluded");
@@ -112,6 +112,7 @@ test("converts stated pay to US dollars a month", () => {
   expect(monthlyPayUsd({ ...LISTING, salary_min: 60_000, salary_max: 72_000, salary_currency: "USD", salary_period: "year" })).toBe(6000);
   expect(monthlyPayUsd({ ...LISTING, salary_max: 20, salary_currency: "USD", salary_period: "hour" })).toBe(3200);
   expect(monthlyPayUsd({ ...LISTING, salary_max: 3000, salary_currency: "EUR", salary_period: "month" })).toBeCloseTo(3300);
+  expect(monthlyPayUsd({ ...LISTING, salary_max: 350_000, salary_currency: "PKR", salary_period: "month" })).toBeCloseTo(1250);
   expect(monthlyPayUsd(LISTING)).toBeNull();
 });
 

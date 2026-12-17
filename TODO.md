@@ -21,6 +21,8 @@ On the Jobs page, **Apply** means the owner already applied and **Skip** means n
   Checked 2026-12-18: RemoteOK lists about 100 jobs over five days, 61 of them US only; Jobicy has 33 open anywhere in seven days, 6 in software. Low yield, so LinkedIn volume comes first.
 - [x] Replies: each run ends by reading the owner's Gmail in the browser (read-only) and recording replied or interview with `apply reply`; Reports shows the reply rate per source. No new Gmail permission needed (9.9)
 - [x] No double contact: before each job the bot searches Gmail for earlier mail with the company and skips it if the owner was already in touch (run 2 emailed two companies the owner had talked to, one of which had declined)
+- [x] CAPTCHA hand-off: the bot fills the form, stops before submitting, and lists it on Home as Needs you; the next run records it sent from the receipt in Gmail
+- [x] Pay floor 350k PKR a month (1,250 USD), in rupees or dollars (owner, 2026-12-18)
 - [ ] A `rejected` status, so rejections are told apart from other replies (needs a migration; ask the owner before db push)
 
 ## Later
