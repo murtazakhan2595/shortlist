@@ -2,7 +2,7 @@ import "server-only";
 import type { QueryData, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { cvName } from "@/lib/cv-variants";
-import { NIGHTLY_SOURCES } from "@/lib/source-names";
+import { JOBS_PAGE_SOURCES, NIGHTLY_SOURCES } from "@/lib/source-names";
 import { requireOwner } from "@/server/auth/require-owner";
 import { GREENHOUSE_SOURCE } from "@/server/greenhouse";
 import { findOpenFailures, type OpenFailure } from "@/server/queue/failed-steps";
@@ -55,7 +55,7 @@ export type JobsListView = {
   };
   /** The run's own failed steps; a job's failures are on the job. */
   failures: OpenFailure[];
-  /** Every nightly source, even one with no new jobs. */
+  /** Every source with a Jobs page tab, even one with no new jobs. */
   sources: SourceJobs[];
   /** The latest nightly runs, newest first, to pick an earlier night from. */
   nights: { id: string; startedAt: string }[];
@@ -96,17 +96,27 @@ export async function getJobsList(filters: JobsFilters): Promise<JobsListView | 
   );
   const shownRuns = sourceRuns.filter((sourceRun) => sourceRun !== null);
 
-  const [loaded, calls] = await Promise.all([
+  // Jobs the apply bot found belong to no nightly run: a night shows those saved from its start to the next night.
+  const botSources = JOBS_PAGE_SOURCES.filter((source) => source.foundByBot).map((source) => source.id);
+  const nextNight = nights.data.findLast((night) => night.started_at > nightStarted);
+  const foundByBot = selectJobs(db).in("source", botSources).gte("created_at", nightStarted).neq("eligibility", "excluded");
+
+  const [loaded, botLoaded, calls] = await Promise.all([
     selectJobs(db)
       .in("run_id", shownRuns.length > 0 ? shownRuns.map((sourceRun) => sourceRun.runId) : [run.data.id])
       .neq("eligibility", "excluded"),
+    nextNight ? foundByBot.lt("created_at", nextNight.started_at) : foundByBot,
     db.from("model_calls").select("cost_usd").eq("run_id", run.data.id),
   ]);
   if (loaded.error) throw new Error(`Could not load the listings: ${loaded.error.message}`);
+  if (botLoaded.error) throw new Error(`Could not load the jobs the apply bot found: ${botLoaded.error.message}`);
   // Two sources may share a run, so each keeps only its own listings from its own run.
-  const listings = loaded.data.filter((listing) =>
-    shownRuns.some((sourceRun) => sourceRun.source === listing.source && sourceRun.runId === listing.run_id),
-  );
+  const listings = [
+    ...loaded.data.filter((listing) =>
+      shownRuns.some((sourceRun) => sourceRun.source === listing.source && sourceRun.runId === listing.run_id),
+    ),
+    ...botLoaded.data,
+  ];
   if (calls.error) throw new Error(`Could not load the run's cost: ${calls.error.message}`);
 
   const runId = run.data.id;
@@ -131,7 +141,7 @@ export async function getJobsList(filters: JobsFilters): Promise<JobsListView | 
     },
     failures: failures.filter((failure) => failure.targetIds.includes(runId)),
     // A listing whose company was blocked after ranking keeps its rank but is excluded, so it was not loaded.
-    sources: NIGHTLY_SOURCES.map(({ id, name }) => {
+    sources: JOBS_PAGE_SOURCES.map(({ id, name }) => {
       const { shown, hidden } = filterJobs(jobs.filter((job) => job.source === id), filters.show, minScore);
       const sourceRun = shownRuns.find((shownRun) => shownRun.source === id);
       return {

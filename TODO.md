@@ -15,7 +15,7 @@ On the Jobs page, **Apply** means the owner already applied and **Skip** means n
 - [x] Hacker News filter: a first line naming hybrid, on-site or office days, and not remote, is dropped (seen: SalesJack, Toronto)
 - [x] LinkedIn search: each run starts with a search session of about 30 minutes that saves jobs scoring 75+ as source `linkedin` (`apply save-job`); Easy Apply at most 15 a day (9.8)
 - [ ] Watch the first runs with LinkedIn search: pace, what it saves, Easy Apply results
-- [ ] Show the jobs the bot saved from LinkedIn on the Jobs page (they have no daily run, so it leaves them out today)
+- [x] Jobs page: a LinkedIn tab shows the jobs the bot saved, each night from its start to the next night
 - [ ] Sources back: Himalayas and the company boards read again; Wellfound, RemoteOK and Jobicy added (9.10)
 - [ ] Gmail reply tracking: read-only Gmail access (the owner reconnects Gmail once), replies matched to applications (thread for emails, company and domain for forms), statuses replied, interview or rejected, and the reply rate per channel on Home (9.9)
 
