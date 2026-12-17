@@ -7,8 +7,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { FINISHED_STATUSES, LINKEDIN_DAILY_CAP, WAITING_JOB_COLUMNS, waitingJobs } from "@/lib/apply-queue";
-import { getGmailAccessToken, sendEmail } from "@/server/gmail/gmail";
+import { FINISHED_STATUSES, LINKEDIN_DAILY_CAP, selectWaitingListings, waitingJobs } from "@/lib/apply-queue";
+import { deleteDraft, draftExists, getGmailAccessToken, sendEmail } from "@/server/gmail/gmail";
 import { loadOwnerMaterial } from "@/server/owner-material";
 import { getAdminClient } from "@/server/supabase/admin";
 
@@ -103,11 +103,8 @@ async function endRun(runId: string, status: "succeeded" | "failed", summary: st
 }
 
 async function jobs(): Promise<void> {
-  const { data, error } = await db
-    .from("listings")
-    .select(WAITING_JOB_COLUMNS)
-    .eq("label", "apply");
-  if (error) throw new Error(`Could not load the jobs marked Apply: ${error.message}`);
+  const { data, error } = await selectWaitingListings(db, new Date());
+  if (error) throw new Error(`Could not load the waiting jobs: ${error.message}`);
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
@@ -191,11 +188,12 @@ type ApplicationFields = {
   blocked_reason?: string;
   cv_file_id?: string;
   recipient_email?: string;
+  gmail_draft_id?: null;
   subject?: string;
   body?: string;
 };
 
-// Writes happen only inside a run the owner started, and only for a job the owner marked Apply.
+// Writes happen only inside a run the owner started, and only for a job not marked yet: Apply means applied, Skip means never.
 async function assertMayApply(listingId: string): Promise<void> {
   const [run, listing] = await Promise.all([
     db.from("runs").select("id").eq("kind", "apply").eq("status", "running").maybeSingle(),
@@ -203,12 +201,14 @@ async function assertMayApply(listingId: string): Promise<void> {
   ]);
   if (run.error || listing.error) throw new Error(`Could not check the run: ${(run.error ?? listing.error)?.message}`);
   if (!run.data) throw new Error("No apply run is running: the owner has not pressed Go.");
-  if (listing.data?.label !== "apply") throw new Error("The owner has not marked this job Apply.");
+  if (!listing.data) throw new Error(`No job ${listingId}`);
+  if (listing.data.label) throw new Error(`This job is already marked ${listing.data.label}.`);
   if (await isFinished(listingId)) throw new Error("This job already has a sent, blocked or skipped application.");
 }
 
 // One application per job: an earlier draft or form for the same job is updated, not repeated.
-async function record(listingId: string, fields: ApplicationFields): Promise<void> {
+/** applicationId picks the row to update, for a job with a nightly email draft. */
+async function record(listingId: string, fields: ApplicationFields, applicationId?: string): Promise<void> {
   const { data: listing, error } = await db
     .from("listings")
     .select("title, company, description")
@@ -226,8 +226,9 @@ async function record(listingId: string, fields: ApplicationFields): Promise<voi
     .maybeSingle();
   if (existing.error) throw new Error(`Could not look for the job's application: ${existing.error.message}`);
 
-  const saved = existing.data
-    ? await db.from("applications").update(fields).eq("id", existing.data.id)
+  const rowId = applicationId ?? existing.data?.id;
+  const saved = rowId
+    ? await db.from("applications").update(fields).eq("id", rowId)
     : await db.from("applications").insert({
         listing_id: listingId,
         fingerprint: `bot:listing:${listingId}`,
@@ -237,6 +238,14 @@ async function record(listingId: string, fields: ApplicationFields): Promise<voi
         ...fields,
       });
   if (saved.error) throw new Error(`Could not save the application: ${saved.error.message}`);
+
+  if (fields.status === "sent") {
+    const marked = await db
+      .from("listings")
+      .update({ label: "apply", labelled_at: new Date().toISOString() })
+      .eq("id", listingId);
+    if (marked.error) throw new Error(`Could not mark the job Apply: ${marked.error.message}`);
+  }
 }
 
 async function isFinished(listingId: string): Promise<boolean> {
@@ -283,6 +292,34 @@ async function email(
 
   const accessToken = await getGmailAccessToken();
   if (!accessToken) throw new Error("Gmail is not connected: connect it in Settings.");
+
+  // The nightly run may have left a draft for this job. Gone from Gmail means the owner sent it by hand.
+  const draft = await db
+    .from("applications")
+    .select("id, gmail_draft_id")
+    .eq("listing_id", listingId)
+    .not("gmail_draft_id", "is", null)
+    .maybeSingle();
+  if (draft.error) throw new Error(`Could not look for an earlier draft: ${draft.error.message}`);
+  const oldDraftId = draft.data?.gmail_draft_id;
+  const draftRowId = draft.data?.id;
+  // Deleted unsent looks the same, as gmail.compose cannot read Sent mail; that costs one job, never a second email.
+  if (oldDraftId && !(await draftExists(accessToken, oldDraftId))) {
+    await record(
+      listingId,
+      {
+        route: "email",
+        status: "sent",
+        sent_at: new Date().toISOString(),
+        recipient_email: listing.contact_email,
+        gmail_draft_id: null,
+      },
+      draftRowId,
+    );
+    console.log("The owner already sent this job's draft by hand: recorded as sent, nothing sent now.");
+    return;
+  }
+
   const file = await currentCv(cvVariant);
   await sendEmail(accessToken, {
     to: listing.contact_email,
@@ -296,21 +333,37 @@ async function email(
   });
   // The email is out: a failure from here on must not look like a failed send, or the bot would send it again.
   try {
-    await record(listingId, {
-      route: "email",
-      status: "sent",
-      sent_at: new Date().toISOString(),
-      claims: claims || null,
-      cv_file_id: file.id,
-      recipient_email: listing.contact_email,
-      subject,
-      body,
-    });
+    await record(
+      listingId,
+      {
+        route: "email",
+        status: "sent",
+        sent_at: new Date().toISOString(),
+        claims: claims || null,
+        cv_file_id: file.id,
+        recipient_email: listing.contact_email,
+        subject,
+        body,
+      },
+      draftRowId,
+    );
   } catch (error) {
     console.log(
       `Sent to ${listing.contact_email}, but not recorded (${error instanceof Error ? error.message : error}). Do not send it again.`,
     );
     return;
+  }
+  // Left in Gmail, the old draft could be sent by hand later: a second email to the same person.
+  if (oldDraftId && draftRowId) {
+    try {
+      await deleteDraft(accessToken, oldDraftId);
+      await db.from("applications").update({ gmail_draft_id: null }).eq("id", draftRowId);
+    } catch (error) {
+      console.log(
+        `Sent to ${listing.contact_email} and recorded, but delete the old draft in Gmail by hand (${error instanceof Error ? error.message : error}).`,
+      );
+      return;
+    }
   }
   console.log(`Sent to ${listing.contact_email}.`);
 }

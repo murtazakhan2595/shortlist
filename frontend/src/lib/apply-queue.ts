@@ -1,14 +1,28 @@
-// Which jobs the apply bot takes next. Shared by the bot's command line and the Go button, so they agree.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/server/supabase/database.types";
 
+// Which jobs the apply bot takes next. Shared by the bot's command line and the Go button, so they agree.
+// A job marked Apply is one the owner already applied to; the bot marks a job Apply once it has applied.
+
+export const APPLY_MIN_SCORE = 75;
 export const LINKEDIN_DAILY_CAP = 15;
 // A job with one of these is never offered again.
 export const FINISHED_STATUSES = ["sent", "replied", "interview", "blocked", "skipped"];
 // Hacker News puts a whole paragraph in the location.
 const LOCATION_SHOWN = 120;
 
-/** Select these from listings marked Apply to get the rows waitingJobs takes. */
-export const WAITING_JOB_COLUMNS =
-  "id, source, url, title, company, location, contact_email, labelled_at, scores (score, cv_variant), applications (status)";
+/** Unmarked, open jobs scored at least APPLY_MIN_SCORE, for waitingJobs. */
+export function selectWaitingListings(db: SupabaseClient<Database>, now: Date) {
+  return db
+    .from("listings")
+    .select(
+      "id, source, url, title, company, location, contact_email, posted_at, scores!inner (score, cv_variant), applications (status)",
+    )
+    .is("label", null)
+    .neq("eligibility", "excluded")
+    .gte("scores.score", APPLY_MIN_SCORE)
+    .or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
+}
 
 export type ListingRow = {
   id: string;
@@ -18,7 +32,7 @@ export type ListingRow = {
   company: string;
   location: string | null;
   contact_email: string | null;
-  labelled_at: string | null;
+  posted_at: string | null;
   scores: { score: number; cv_variant: string | null } | null;
   applications: { status: string }[];
 };
@@ -36,11 +50,11 @@ export type WaitingJob = {
   cv: string | null;
 };
 
-/** Newest marks first: a job marked long ago is more likely closed. */
+/** Newest posts first: an old post is more likely closed. */
 export function waitingJobs(listings: ListingRow[], limit: number): WaitingJob[] {
   return listings
     .filter((listing) => !listing.applications.some((application) => FINISHED_STATUSES.includes(application.status)))
-    .sort((a, b) => (b.labelled_at ?? "").localeCompare(a.labelled_at ?? ""))
+    .sort((a, b) => (b.posted_at ?? "").localeCompare(a.posted_at ?? ""))
     .slice(0, limit)
     .map((listing) => ({
       id: listing.id,

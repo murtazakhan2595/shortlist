@@ -10,7 +10,7 @@ function listing(id: string, overrides: Partial<ListingRow> = {}) {
     company: "Acme",
     location: "Remote",
     contact_email: null,
-    labelled_at: "2026-12-01T00:00:00Z",
+    posted_at: "2026-12-01T00:00:00Z",
     scores: { score: 80, cv_variant: "full_stack" },
     applications: [],
     ...overrides,
@@ -32,11 +32,11 @@ describe("waitingJobs", () => {
     expect(jobs.map((job) => job.id)).toEqual(["ready", "new"]);
   });
 
-  test("offers the newest marks first, up to the limit", () => {
+  test("offers the newest posts first, up to the limit", () => {
     const jobs = waitingJobs(
       [
-        listing("old", { labelled_at: "2026-10-01T00:00:00Z" }),
-        listing("newest", { labelled_at: "2026-12-10T00:00:00Z" }),
+        listing("old", { posted_at: "2026-10-01T00:00:00Z" }),
+        listing("newest", { posted_at: "2026-12-10T00:00:00Z" }),
         listing("mid"),
       ],
       2,

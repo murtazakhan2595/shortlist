@@ -80,6 +80,24 @@ export async function createDraft(accessToken: string, email: DraftEmail): Promi
   return created.id;
 }
 
+/** False once the draft was sent or deleted in Gmail. */
+export async function draftExists(accessToken: string, draftId: string): Promise<boolean> {
+  const response = await fetch(`${DRAFTS_URL}/${encodeURIComponent(draftId)}?format=minimal`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (response.status === 404) return false;
+  if (!response.ok) throw new Error(`Gmail answered ${response.status}: ${await response.text()}`);
+  return true;
+}
+
+export async function deleteDraft(accessToken: string, draftId: string): Promise<void> {
+  const response = await fetch(`${DRAFTS_URL}/${encodeURIComponent(draftId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!response.ok && response.status !== 404) throw new Error(`Gmail answered ${response.status}: ${await response.text()}`);
+}
+
 /** Only the apply bot's `pnpm apply email` sends, in a run the owner started. Returns Gmail's message id. */
 export async function sendEmail(accessToken: string, email: DraftEmail): Promise<string> {
   const sent = DraftSchema.parse(
