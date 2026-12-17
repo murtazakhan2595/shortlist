@@ -16,7 +16,8 @@ On the Jobs page, **Apply** means the owner already applied and **Skip** means n
 - [x] LinkedIn search: each run starts with a search session of about 30 minutes that saves jobs scoring 75+ as source `linkedin` (`apply save-job`); Easy Apply at most 15 a day (9.8)
 - [ ] Watch the first runs with LinkedIn search: pace, what it saves, Easy Apply results
 - [x] Jobs page: a LinkedIn tab shows the jobs the bot saved, each night from its start to the next night
-- [ ] Sources back: Himalayas and the company boards read again; Wellfound, RemoteOK and Jobicy added (9.10)
+- [x] Company boards (Greenhouse, Lever, Ashby) read again each night; the bot applies to them well
+- [ ] Sources back: Himalayas (needs an account the owner makes), Wellfound, RemoteOK and Jobicy (9.10)
 - [ ] Gmail reply tracking: read-only Gmail access (the owner reconnects Gmail once), replies matched to applications (thread for emails, company and domain for forms), statuses replied, interview or rejected, and the reply rate per channel on Home (9.9)
 
 ## Later

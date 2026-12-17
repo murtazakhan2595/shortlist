@@ -1,12 +1,12 @@
 // A paused source is not read at night and has no Jobs page tab; its saved jobs stay in the database.
-// Himalayas and the company boards are paused because applying through their links brought no replies.
+// Himalayas is paused: its apply links need a Himalayas account, which the apply bot never makes.
 // LinkedIn is never read at night: the apply bot saves its jobs while it searches in the owner's browser.
 const SOURCES: Record<string, { name: string; site: string; paused?: true; foundByBot?: true }> = {
   himalayas: { name: "Himalayas", site: "https://himalayas.app", paused: true },
   hackernews: { name: "Hacker News", site: "https://news.ycombinator.com" },
-  greenhouse: { name: "Greenhouse", site: "https://www.greenhouse.com", paused: true },
-  lever: { name: "Lever", site: "https://www.lever.co", paused: true },
-  ashby: { name: "Ashby", site: "https://www.ashbyhq.com", paused: true },
+  greenhouse: { name: "Greenhouse", site: "https://www.greenhouse.com" },
+  lever: { name: "Lever", site: "https://www.lever.co" },
+  ashby: { name: "Ashby", site: "https://www.ashbyhq.com" },
   linkedin: { name: "LinkedIn", site: "https://www.linkedin.com", foundByBot: true },
 };
 
