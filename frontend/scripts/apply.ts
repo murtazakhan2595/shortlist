@@ -24,8 +24,12 @@ const FINISHED_STATUSES = ["sent", "replied", "interview", "blocked", "skipped"]
 const CV_BUCKET = "cvs";
 const RUNNER_LABEL = "com.shortlist.apply-bot";
 
-// The bot may drive the owner's Chrome and run this command line, nothing else.
-const BOT_TOOLS = ["mcp__claude-in-chrome__*", "ToolSearch", "Skill", "Bash(pnpm --dir frontend -s apply:*)"].join(",");
+// The bot may drive the owner's Chrome and run this command line, nothing else, so a job post can never get it
+// to read .env.local, private/ or any other file. --allowedTools only approves tools, so --tools removes the
+// others, and the deny rule stops the read-only shell commands that are otherwise approved without asking.
+const BOT_BUILT_IN_TOOLS = "Bash,Skill,ToolSearch";
+const BOT_SETTINGS = JSON.stringify({ permissions: { deny: ["Read(//**)"] } });
+const BOT_ALLOWED_TOOLS = ["mcp__claude-in-chrome__*", "ToolSearch", "Skill", "Bash(pnpm --dir frontend -s apply:*)"].join(",");
 
 type ListingRow = {
   id: string;
@@ -112,12 +116,27 @@ async function tick(): Promise<void> {
   if (!browserId) return endRun(run.id, "failed", "APPLY_BROWSER_ID is not set in frontend/.env.local.");
 
   console.log(`${new Date().toISOString()} apply run ${run.id} started`);
-  const bot = spawnSync("claude", ["-p", "--chrome", "--allowedTools", BOT_TOOLS, "--", botPrompt(run.id, browserId)], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-    timeout: RUN_TIME_LIMIT_MS,
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const bot = spawnSync(
+    "claude",
+    [
+      "--settings",
+      BOT_SETTINGS,
+      "-p",
+      "--chrome",
+      "--tools",
+      BOT_BUILT_IN_TOOLS,
+      "--allowedTools",
+      BOT_ALLOWED_TOOLS,
+      "--",
+      botPrompt(run.id, browserId),
+    ],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      timeout: RUN_TIME_LIMIT_MS,
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   const output = (bot.stdout || bot.stderr || bot.error?.message || "").trim();
   console.log(output);
   // The bot ends its own run with `finish`; this only catches a bot that stopped first.
@@ -181,6 +200,7 @@ async function profile(): Promise<void> {
       `# Answer bank\n\n${material.answerBank}`,
       `# Writing guide\n\n${material.writingGuide}`,
       `# Voice examples\n\n${material.voiceExamples.join("\n\n---\n\n")}`,
+      `# Email patterns\n\n${material.emailPatterns.map((pattern) => `## ${pattern.name}\n\n${pattern.content}`).join("\n\n")}`,
       `# CVs\n\n${material.cvVariants.join(", ")}`,
     ].join("\n\n"),
   );
@@ -227,6 +247,18 @@ type ApplicationFields = {
   body?: string;
 };
 
+// Writes happen only inside a run the owner started, and only for a job the owner marked Apply.
+async function assertMayApply(listingId: string): Promise<void> {
+  const [run, listing] = await Promise.all([
+    db.from("runs").select("id").eq("kind", "apply").eq("status", "running").maybeSingle(),
+    db.from("listings").select("label").eq("id", listingId).maybeSingle(),
+  ]);
+  if (run.error || listing.error) throw new Error(`Could not check the run: ${(run.error ?? listing.error)?.message}`);
+  if (!run.data) throw new Error("No apply run is running: the owner has not pressed Go.");
+  if (listing.data?.label !== "apply") throw new Error("The owner has not marked this job Apply.");
+  if (await isFinished(listingId)) throw new Error("This job already has a sent, blocked or skipped application.");
+}
+
 // One application per job: an earlier draft or form for the same job is updated, not repeated.
 async function record(listingId: string, fields: ApplicationFields): Promise<void> {
   const { data: listing, error } = await db
@@ -266,6 +298,7 @@ async function isFinished(listingId: string): Promise<boolean> {
 }
 
 async function sent(listingId: string, claims: string | undefined, cvVariant: string | undefined): Promise<void> {
+  await assertMayApply(listingId);
   const cvFile = cvVariant ? await currentCv(cvVariant) : null;
   await record(listingId, {
     route: "form",
@@ -278,6 +311,7 @@ async function sent(listingId: string, claims: string | undefined, cvVariant: st
 }
 
 async function blocked(listingId: string, reason: string): Promise<void> {
+  await assertMayApply(listingId);
   await record(listingId, {
     route: "form",
     status: "blocked",
@@ -294,7 +328,7 @@ async function email(
   cvVariant: string,
   claims: string | undefined,
 ): Promise<void> {
-  if (await isFinished(listingId)) throw new Error("This job already has a sent or blocked application.");
+  await assertMayApply(listingId);
   const { data: listing, error } = await db.from("listings").select("contact_email").eq("id", listingId).maybeSingle();
   if (error) throw new Error(`Could not load the job: ${error.message}`);
   if (!listing?.contact_email) throw new Error("This job has no email address; apply through its form.");
@@ -312,16 +346,24 @@ async function email(
       content: file.content,
     },
   });
-  await record(listingId, {
-    route: "email",
-    status: "sent",
-    sent_at: new Date().toISOString(),
-    claims: claims || null,
-    cv_file_id: file.id,
-    recipient_email: listing.contact_email,
-    subject,
-    body,
-  });
+  // The email is out: a failure from here on must not look like a failed send, or the bot would send it again.
+  try {
+    await record(listingId, {
+      route: "email",
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      claims: claims || null,
+      cv_file_id: file.id,
+      recipient_email: listing.contact_email,
+      subject,
+      body,
+    });
+  } catch (error) {
+    console.log(
+      `Sent to ${listing.contact_email}, but not recorded (${error instanceof Error ? error.message : error}). Do not send it again.`,
+    );
+    return;
+  }
   console.log(`Sent to ${listing.contact_email}.`);
 }
 
@@ -345,6 +387,14 @@ function installRunner(): void {
   const plistPath = path.join(homedir(), "Library", "LaunchAgents", `${RUNNER_LABEL}.plist`);
   const logPath = path.join(homedir(), "Library", "Logs", "shortlist-apply-bot.log");
   const command = `cd '${FRONTEND_DIR}' && pnpm -s apply tick`;
+  // launchd starts with a bare PATH, and zsh -l does not read .zshrc, where fnm puts node, pnpm and claude.
+  const runnerPath = [
+    path.join(homedir(), ".fnm", "aliases", "default", "bin"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+  ].join(":");
   writeFileSync(
     plistPath,
     `<?xml version="1.0" encoding="UTF-8"?>
@@ -353,6 +403,7 @@ function installRunner(): void {
 <dict>
   <key>Label</key><string>${RUNNER_LABEL}</string>
   <key>ProgramArguments</key><array><string>/bin/zsh</string><string>-lc</string><string>${command}</string></array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>${runnerPath}</string></dict>
   <key>StartInterval</key><integer>60</integer>
   <key>StandardOutPath</key><string>${logPath}</string>
   <key>StandardErrorPath</key><string>${logPath}</string>
