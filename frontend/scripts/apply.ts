@@ -10,6 +10,7 @@ import { parseArgs } from "node:util";
 import { FINISHED_STATUSES, LINKEDIN_DAILY_CAP, selectWaitingListings, waitingJobs } from "@/lib/apply-queue";
 import { deleteDraft, draftExists, getGmailAccessToken, sendEmail } from "@/server/gmail/gmail";
 import { loadOwnerMaterial } from "@/server/owner-material";
+import { jobKey } from "@/server/job-key";
 import { getAdminClient } from "@/server/supabase/admin";
 
 const FRONTEND_DIR = fileURLToPath(new URL("..", import.meta.url));
@@ -411,6 +412,61 @@ async function email(
   console.log(`Sent to ${listing.contact_email}.`);
 }
 
+const LINKEDIN_JOB_URL = /^https:\/\/(?:www\.)?linkedin\.com\/jobs\/view\/(?:[^/?#]*-)?(\d+)/;
+const LINKEDIN_JOB_DAYS = 30;
+const DESCRIPTION_MAX_CHARS = 20_000;
+
+/** The LinkedIn job id from a job's address, or null for any other address. */
+export function linkedinJobId(url: string): string | null {
+  return url.match(LINKEDIN_JOB_URL)?.[1] ?? null;
+}
+
+type SavedJob = { url: string; title: string; company: string; location: string | undefined; description: string };
+
+// A job the bot found on LinkedIn, saved like a nightly one so the same queue and records apply. Its score
+// is the bot's own, made from the owner's profile, so no model call is paid for.
+async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant: string): Promise<void> {
+  const jobId = linkedinJobId(job.url);
+  if (!jobId) throw new Error("Not a LinkedIn job address: give https://www.linkedin.com/jobs/view/<id>/");
+  if (!Number.isInteger(score) || score < 0 || score > 100) throw new Error("--score must be a whole number from 0 to 100");
+  await currentCv(cvVariant);
+  const { data: run, error: runError } = await db
+    .from("runs")
+    .select("id")
+    .eq("kind", "apply")
+    .eq("status", "running")
+    .maybeSingle();
+  if (runError) throw new Error(`Could not check the run: ${runError.message}`);
+  if (!run) throw new Error("No apply run is running: the owner has not pressed Go.");
+
+  const now = new Date();
+  const { data: listing, error } = await db
+    .from("listings")
+    .insert({
+      source: "linkedin",
+      source_id: jobId,
+      url: `https://www.linkedin.com/jobs/view/${jobId}/`,
+      title: job.title,
+      company: job.company,
+      location: job.location ?? null,
+      tags: /remote/i.test(job.location ?? "") ? ["remote"] : [],
+      eligibility: "eligible",
+      description: job.description.slice(0, DESCRIPTION_MAX_CHARS),
+      fingerprint: jobKey(job.company, job.title),
+      posted_at: now.toISOString(),
+      expires_at: new Date(now.getTime() + LINKEDIN_JOB_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+    })
+    .select("id")
+    .single();
+  // The same job from LinkedIn or another source is saved once.
+  if (error?.code === "23505") return console.log("Already known: not saved again.");
+  if (error) throw new Error(`Could not save the job: ${error.message}`);
+
+  const scored = await db.from("scores").insert({ listing_id: listing.id, score, reasons, cv_variant: cvVariant });
+  if (scored.error) throw new Error(`Saved the job but not its score: ${scored.error.message}`);
+  console.log(`Saved as ${listing.id}.`);
+}
+
 async function finish(summary: string): Promise<void> {
   const { data, error } = await db
     .from("runs")
@@ -473,6 +529,8 @@ const USAGE = `pnpm apply <command>
   sent <listingId> [--claims ..] [--cv ..]      record a submitted application
   blocked <listingId> --reason ..               record a job that could not be applied to
   email <listingId> --subject .. --body .. --cv .. [--claims ..]   send the job's email
+  save-job --url .. --title .. --company .. [--location ..] --description .. --score N --reasons .. --cv ..
+                                                save a LinkedIn job the bot found
   finish --summary ..                           end the running apply run
   install-runner                                start tick every minute with launchd`;
 
@@ -487,6 +545,13 @@ async function main(): Promise<void> {
       body: { type: "string" },
       summary: { type: "string" },
       part: { type: "string" },
+      url: { type: "string" },
+      title: { type: "string" },
+      company: { type: "string" },
+      location: { type: "string" },
+      description: { type: "string" },
+      score: { type: "string" },
+      reasons: { type: "string" },
     },
   });
   const [command, listingId] = positionals;
@@ -517,6 +582,19 @@ async function main(): Promise<void> {
         need(values.body, "--body"),
         need(values.cv, "--cv"),
         values.claims,
+      );
+    case "save-job":
+      return saveJob(
+        {
+          url: need(values.url, "--url"),
+          title: need(values.title, "--title"),
+          company: need(values.company, "--company"),
+          location: values.location,
+          description: need(values.description, "--description"),
+        },
+        Number(need(values.score, "--score")),
+        need(values.reasons, "--reasons"),
+        need(values.cv, "--cv"),
       );
     case "finish":
       return finish(need(values.summary, "--summary"));
