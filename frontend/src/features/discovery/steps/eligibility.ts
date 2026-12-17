@@ -182,6 +182,9 @@ export const REMOTE = /\bremote\b|work from anywhere/i;
 // A "Who wants to be hired?" post put in the hiring thread by mistake ("Location: ... Willing to relocate: ...").
 const JOB_SEEKER_POST = /^location:[\s\S]*\bwilling to relocate:/i;
 const NOT_REMOTE = /\b(no|not|non)[\s-]remote\b|\b(on-?site|in[- ]office) only\b/i;
+// A first line naming office work and not remote: "Toronto, ON | HYBRID (3 days/week in office)". A "remote"
+// further down the post is often about something else, such as remote-first tooling.
+const OFFICE_WORK = /\b(hybrid|on-?site|in[- ]office|in[- ]person)\b|\bdays?\s*(?:\/|a|per)\s*week\b/i;
 // Only phrases about where the work can be done: "a global company" says nothing about that.
 // "Work from anywhere in the US" is not open: "from anywhere" counts only when no place follows it.
 const OPEN_TO_OWNER =
@@ -276,9 +279,10 @@ function postLimitsRemote(description: string): boolean {
 function checkLocation(listing: Listing): { excluded?: string; doubt?: string } {
   const text = listing.description;
   if (offersVisa(text)) return {};
-  if (!REMOTE.test(text) || NOT_REMOTE.test(text)) return { excluded: "On-site or hybrid, with no visa sponsorship" };
-
   const [firstLine, ...body] = text.split("\n");
+  const officeFirstLine = OFFICE_WORK.test(firstLine) && !REMOTE.test(firstLine);
+  if (!REMOTE.test(text) || NOT_REMOTE.test(text) || officeFirstLine) return { excluded: "On-site or hybrid, with no visa sponsorship" };
+
   const firstLineSays = remoteScope(firstLine);
   const says = firstLineSays === "unsaid" ? remoteScope(body.join("\n")) : firstLineSays;
   if (says === "limited") return { excluded: `Remote only within a region that leaves out ${OWNER_COUNTRY}` };
