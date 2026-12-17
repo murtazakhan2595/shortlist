@@ -25,7 +25,7 @@ The database tables, the server entry points and the model module's interface (P
 | `auth` | `signIn`, `signOut` |
 | `captures` | `createCaptureUploadUrl`, `submitCapture` |
 | `forms` | `createFormUploadUrl`, `addFormPages`, `answerFormQuestion` |
-| `applications` | `updateApplicationStatus` |
+| `applications` | `updateApplicationStatus`, `requestApplyRun`, `cancelApplyRun` |
 | `discovery` | `labelListing`, `blockCompany` |
 | `failed-steps` | `retryFailedStep`, `dismissFailedStep` |
 | `profile` | `saveDocument`, `createCvUploadUrl`, `saveCvFile` |

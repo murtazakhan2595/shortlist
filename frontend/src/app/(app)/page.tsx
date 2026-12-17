@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
+import { ApplyPanel } from "@/features/applications/components/apply-panel";
 import { DailyList } from "@/features/applications/components/daily-list";
-import { getRecentApplications } from "@/features/applications/data";
+import { getApplyPanel, getRecentApplications } from "@/features/applications/data";
 import { getLatestRunWarning } from "@/features/discovery/data";
 import { FailureNotice } from "@/features/failed-steps/components/failure-notice";
 import { getOpenFailures } from "@/features/failed-steps/data";
@@ -21,6 +22,9 @@ export default function HomePage() {
           Answer a form
         </Link>
       </div>
+      <Suspense fallback={null}>
+        <ApplyBot />
+      </Suspense>
       <Suspense fallback={null}>
         <NeedsAttention />
       </Suspense>
@@ -53,6 +57,10 @@ async function NeedsAttention() {
       ))}
     </section>
   );
+}
+
+async function ApplyBot() {
+  return <ApplyPanel panel={await getApplyPanel()} />;
 }
 
 async function Applications() {

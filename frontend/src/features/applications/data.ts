@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { WAITING_JOB_COLUMNS, waitingJobs } from "@/lib/apply-queue";
 import { sourceName } from "@/lib/source-names";
 import { requireOwner } from "@/server/auth/require-owner";
 import { findOpenFailures, type OpenFailure } from "@/server/queue/failed-steps";
@@ -118,4 +119,39 @@ export async function getRecentApplications(): Promise<ApplicationSummary[]> {
       },
     ];
   });
+}
+
+export type ApplyRun = { status: string; startedAt: string; finishedAt: string | null; summary: string | null };
+
+export type ApplyPanel = {
+  /** Jobs marked Apply that the bot has not finished. */
+  waiting: number;
+  /** The newest run, which may still be waiting or running. */
+  lastRun: ApplyRun | null;
+};
+
+export async function getApplyPanel(): Promise<ApplyPanel> {
+  const { db } = await requireOwner();
+  const [listings, run] = await Promise.all([
+    db.from("listings").select(WAITING_JOB_COLUMNS).eq("label", "apply"),
+    db
+      .from("runs")
+      .select("status, started_at, finished_at, summary")
+      .eq("kind", "apply")
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (listings.error) throw new Error(`Could not load the jobs marked Apply: ${listings.error.message}`);
+  if (run.error) throw new Error(`Could not load the last apply run: ${run.error.message}`);
+
+  return {
+    waiting: waitingJobs(listings.data, Number.POSITIVE_INFINITY).length,
+    lastRun: run.data && {
+      status: run.data.status,
+      startedAt: run.data.started_at,
+      finishedAt: run.data.finished_at,
+      summary: run.data.summary,
+    },
+  };
 }
