@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { botPrompt, profileParts } from "./apply";
+import { botPrompt, profileParts, timeZoneMention } from "./apply";
 
 vi.mock("@/server/supabase/admin", () => ({ getAdminClient: () => ({}) }));
 
@@ -22,5 +22,17 @@ describe("profileParts", () => {
     expect(parts.join("\n")).toBe(text);
     expect(parts.every((part) => part.length <= 200)).toBe(true);
     expect(parts.length).toBeGreaterThan(1);
+  });
+});
+
+describe("timeZoneMention", () => {
+  test("finds a time zone, working hours in UTC or the country", () => {
+    expect(timeZoneMention("I'm based in Pakistan (UTC+5), available 08:00–20:00 UTC")).toBe("Pakistan");
+    expect(timeZoneMention("Happy to overlap with your team's hours (GMT+5)")).toBe("GMT");
+    expect(timeZoneMention("Any time zone works for me")).toBe("time zone");
+  });
+
+  test("lets an email without one through", () => {
+    expect(timeZoneMention("Flexible, and happy to overlap with the team's core hours. CV attached.")).toBeNull();
   });
 });
