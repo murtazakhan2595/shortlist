@@ -143,6 +143,9 @@ describe("a Hacker News post: kept when it can be done from Pakistan", () => {
     ["Acme | Engineer | San Francisco | ONSITE", "On-site or hybrid, with no visa sponsorship"],
     ["Acme | Engineer | NYC | HYBRID\n\nWe don’t offer visa sponsorship.", "On-site or hybrid, with no visa sponsorship"],
     ["Acme | Engineer | Remote, but not remote for this role: no remote", "On-site or hybrid, with no visa sponsorship"],
+    // A "remote" in the body does not undo an office in the first line.
+    ["SalesJack | Engineer | Toronto, ON | HYBRID (3 days/week in office)\n\nWe are a remote-friendly team.", "On-site or hybrid, with no visa sponsorship"],
+    ["Acme | Engineer | London | 2 days a week in the office\n\nRemote days the rest of the week.", "On-site or hybrid, with no visa sponsorship"],
     ["Acme | Engineer | REMOTE (US Timezones)", "Remote only within a region that leaves out Pakistan"],
     ["Acme | Engineer | Remote (Germany)", "Remote only within a region that leaves out Pakistan"],
     ["Acme | Engineer | REMOTE [Europe / GMT+2]", "Remote only within a region that leaves out Pakistan"],
@@ -157,6 +160,10 @@ describe("a Hacker News post: kept when it can be done from Pakistan", () => {
     ["Location: Bangalore\n\nRemote: Yes\n\nWilling to relocate: No\n\nEmail: me@example.com", "Someone looking for work, not a job"],
   ])("excluded: %s", (description, reason) => {
     expect(decidePost(description)).toEqual({ eligibility: "excluded", eligibility_reason: reason });
+  });
+
+  test("a first line offering remote or hybrid is kept", () => {
+    expect(decidePost("Acme | Engineer | Remote or hybrid in NYC | Full-time").eligibility).not.toBe("excluded");
   });
 
   test.each([
