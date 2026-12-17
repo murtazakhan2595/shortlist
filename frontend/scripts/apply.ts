@@ -126,7 +126,8 @@ async function jobs(): Promise<void> {
     .from("applications")
     .select("id, listings!inner (source)", { count: "exact", head: true })
     .eq("listings.source", "linkedin")
-    .eq("status", "sent")
+    // A reply moves a sent application on, and it still counts against the day's cap.
+    .in("status", ["sent", "replied", "interview"])
     .gte("sent_at", startOfToday.toISOString());
   if (linkedin.error) throw new Error(`Could not count today's LinkedIn applications: ${linkedin.error.message}`);
 
@@ -512,7 +513,23 @@ async function replies(): Promise<void> {
     sentOn: application.sent_at?.slice(0, 10) ?? null,
     url: application.listings?.url ?? null,
   }));
-  console.log(JSON.stringify({ gmail: address, applications }, null, 2));
+  console.log(JSON.stringify({ gmail: address, search: replySearch(applications), applications }, null, 2));
+}
+
+const FREE_MAIL = /^(gmail|googlemail|outlook|hotmail|yahoo|proton|protonmail|icloud)\./i;
+
+// The Gmail search the bot opens: only mail from the companies applied to, so the rest of the inbox stays
+// out of view. Gmail reads {a b} as "a or b".
+export function replySearch(applications: { company: string | null; emailedTo: string | null }[]): string {
+  const terms = new Set<string>();
+  for (const { company, emailedTo } of applications) {
+    const domain = emailedTo?.split("@")[1]?.toLowerCase();
+    if (domain && !FREE_MAIL.test(domain)) terms.add(`from:${domain}`);
+    else if (emailedTo) terms.add(`from:${emailedTo.toLowerCase()}`);
+    const name = company?.replace(/["{}()]/g, "").trim();
+    if (name) terms.add(`"${name}"`);
+  }
+  return `newer_than:${REPLY_LOOKBACK_DAYS}d -from:me {${[...terms].join(" ")}}`;
 }
 
 async function reply(applicationId: string, status: string): Promise<void> {
