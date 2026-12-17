@@ -3,10 +3,7 @@ import { botPrompt, waitingJobs } from "./apply";
 
 vi.mock("@/server/supabase/admin", () => ({ getAdminClient: () => ({}) }));
 
-function listing(
-  id: string,
-  overrides: Partial<Parameters<typeof waitingJobs>[0][number]> = {},
-) {
+function listing(id: string, overrides: Partial<Parameters<typeof waitingJobs>[0][number]> = {}) {
   return {
     id,
     source: "ashby",
@@ -51,10 +48,7 @@ describe("waitingJobs", () => {
   });
 
   test("a job whose post gives an address is applied to by email", () => {
-    const [byEmail, byForm] = waitingJobs(
-      [listing("a", { contact_email: "jobs@acme.example" }), listing("b")],
-      10,
-    );
+    const [byEmail, byForm] = waitingJobs([listing("a", { contact_email: "jobs@acme.example" }), listing("b")], 10);
 
     expect(byEmail).toMatchObject({
       route: "email",

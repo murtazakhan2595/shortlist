@@ -20,23 +20,12 @@ const JOBS_PER_RUN = 25;
 const LOCATION_SHOWN = 120;
 const RUN_TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
 // A job with one of these is never offered again; the owner can mark it Apply again from its page.
-const FINISHED_STATUSES = [
-  "sent",
-  "replied",
-  "interview",
-  "blocked",
-  "skipped",
-];
+const FINISHED_STATUSES = ["sent", "replied", "interview", "blocked", "skipped"];
 const CV_BUCKET = "cvs";
 const RUNNER_LABEL = "com.shortlist.apply-bot";
 
 // The bot may drive the owner's Chrome and run this command line, nothing else.
-const BOT_TOOLS = [
-  "mcp__claude-in-chrome__*",
-  "ToolSearch",
-  "Skill",
-  "Bash(pnpm --dir frontend -s apply:*)",
-].join(",");
+const BOT_TOOLS = ["mcp__claude-in-chrome__*", "ToolSearch", "Skill", "Bash(pnpm --dir frontend -s apply:*)"].join(",");
 
 type ListingRow = {
   id: string;
@@ -65,17 +54,9 @@ export type WaitingJob = {
 };
 
 /** Newest marks first: a job marked long ago is more likely closed. */
-export function waitingJobs(
-  listings: ListingRow[],
-  limit: number,
-): WaitingJob[] {
+export function waitingJobs(listings: ListingRow[], limit: number): WaitingJob[] {
   return listings
-    .filter(
-      (listing) =>
-        !listing.applications.some((application) =>
-          FINISHED_STATUSES.includes(application.status),
-        ),
-    )
+    .filter((listing) => !listing.applications.some((application) => FINISHED_STATUSES.includes(application.status)))
     .sort((a, b) => (b.labelled_at ?? "").localeCompare(a.labelled_at ?? ""))
     .slice(0, limit)
     .map((listing) => ({
@@ -128,46 +109,22 @@ async function tick(): Promise<void> {
   if (!run) return;
 
   const browserId = process.env.APPLY_BROWSER_ID;
-  if (!browserId)
-    return endRun(
-      run.id,
-      "failed",
-      "APPLY_BROWSER_ID is not set in frontend/.env.local.",
-    );
+  if (!browserId) return endRun(run.id, "failed", "APPLY_BROWSER_ID is not set in frontend/.env.local.");
 
   console.log(`${new Date().toISOString()} apply run ${run.id} started`);
-  const bot = spawnSync(
-    "claude",
-    [
-      "-p",
-      "--chrome",
-      "--allowedTools",
-      BOT_TOOLS,
-      "--",
-      botPrompt(run.id, browserId),
-    ],
-    {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      timeout: RUN_TIME_LIMIT_MS,
-      maxBuffer: 64 * 1024 * 1024,
-    },
-  );
+  const bot = spawnSync("claude", ["-p", "--chrome", "--allowedTools", BOT_TOOLS, "--", botPrompt(run.id, browserId)], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    timeout: RUN_TIME_LIMIT_MS,
+    maxBuffer: 64 * 1024 * 1024,
+  });
   const output = (bot.stdout || bot.stderr || bot.error?.message || "").trim();
   console.log(output);
   // The bot ends its own run with `finish`; this only catches a bot that stopped first.
-  await endRun(
-    run.id,
-    bot.status === 0 ? "succeeded" : "failed",
-    output.slice(-2000) || "The bot printed nothing.",
-  );
+  await endRun(run.id, bot.status === 0 ? "succeeded" : "failed", output.slice(-2000) || "The bot printed nothing.");
 }
 
-async function endRun(
-  runId: string,
-  status: "succeeded" | "failed",
-  summary: string,
-): Promise<void> {
+async function endRun(runId: string, status: "succeeded" | "failed", summary: string): Promise<void> {
   const { error } = await db
     .from("runs")
     .update({ status, summary, finished_at: new Date().toISOString() })
@@ -183,8 +140,7 @@ async function jobs(): Promise<void> {
       "id, source, url, title, company, location, contact_email, labelled_at, scores (score, cv_variant), applications (status)",
     )
     .eq("label", "apply");
-  if (error)
-    throw new Error(`Could not load the jobs marked Apply: ${error.message}`);
+  if (error) throw new Error(`Could not load the jobs marked Apply: ${error.message}`);
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
@@ -194,10 +150,7 @@ async function jobs(): Promise<void> {
     .eq("listings.source", "linkedin")
     .eq("status", "sent")
     .gte("sent_at", startOfToday.toISOString());
-  if (linkedin.error)
-    throw new Error(
-      `Could not count today's LinkedIn applications: ${linkedin.error.message}`,
-    );
+  if (linkedin.error) throw new Error(`Could not count today's LinkedIn applications: ${linkedin.error.message}`);
 
   const list = {
     linkedinLeftToday: Math.max(0, LINKEDIN_DAILY_CAP - (linkedin.count ?? 0)),
@@ -209,9 +162,7 @@ async function jobs(): Promise<void> {
 async function job(listingId: string): Promise<void> {
   const { data, error } = await db
     .from("listings")
-    .select(
-      "title, company, location, url, contact_email, salary_min, salary_max, salary_currency, salary_period, description",
-    )
+    .select("title, company, location, url, contact_email, salary_min, salary_max, salary_currency, salary_period, description")
     .eq("id", listingId)
     .maybeSingle();
   if (error) throw new Error(`Could not load the job: ${error.message}`);
@@ -235,23 +186,17 @@ async function profile(): Promise<void> {
   );
 }
 
-async function currentCv(
-  variant: string,
-): Promise<{ id: string; fileName: string; content: Buffer }> {
+async function currentCv(variant: string): Promise<{ id: string; fileName: string; content: Buffer }> {
   const { data: file, error } = await db
     .from("cv_files")
     .select("id, file_name, storage_path")
     .eq("variant", variant)
     .eq("is_current", true)
     .maybeSingle();
-  if (error)
-    throw new Error(`Could not find the ${variant} CV: ${error.message}`);
+  if (error) throw new Error(`Could not find the ${variant} CV: ${error.message}`);
   if (!file) throw new Error(`There is no current ${variant} CV`);
   const download = await db.storage.from(CV_BUCKET).download(file.storage_path);
-  if (download.error)
-    throw new Error(
-      `Could not download the ${variant} CV: ${download.error.message}`,
-    );
+  if (download.error) throw new Error(`Could not download the ${variant} CV: ${download.error.message}`);
   return {
     id: file.id,
     fileName: file.file_name,
@@ -283,10 +228,7 @@ type ApplicationFields = {
 };
 
 // One application per job: an earlier draft or form for the same job is updated, not repeated.
-async function record(
-  listingId: string,
-  fields: ApplicationFields,
-): Promise<void> {
+async function record(listingId: string, fields: ApplicationFields): Promise<void> {
   const { data: listing, error } = await db
     .from("listings")
     .select("title, company, description")
@@ -302,10 +244,7 @@ async function record(
     .order("created_at")
     .limit(1)
     .maybeSingle();
-  if (existing.error)
-    throw new Error(
-      `Could not look for the job's application: ${existing.error.message}`,
-    );
+  if (existing.error) throw new Error(`Could not look for the job's application: ${existing.error.message}`);
 
   const saved = existing.data
     ? await db.from("applications").update(fields).eq("id", existing.data.id)
@@ -317,27 +256,16 @@ async function record(
         job_text: listing.description,
         ...fields,
       });
-  if (saved.error)
-    throw new Error(`Could not save the application: ${saved.error.message}`);
+  if (saved.error) throw new Error(`Could not save the application: ${saved.error.message}`);
 }
 
 async function isFinished(listingId: string): Promise<boolean> {
-  const { data, error } = await db
-    .from("applications")
-    .select("status")
-    .eq("listing_id", listingId);
-  if (error)
-    throw new Error(`Could not check the job's application: ${error.message}`);
-  return data.some((application) =>
-    FINISHED_STATUSES.includes(application.status),
-  );
+  const { data, error } = await db.from("applications").select("status").eq("listing_id", listingId);
+  if (error) throw new Error(`Could not check the job's application: ${error.message}`);
+  return data.some((application) => FINISHED_STATUSES.includes(application.status));
 }
 
-async function sent(
-  listingId: string,
-  claims: string | undefined,
-  cvVariant: string | undefined,
-): Promise<void> {
+async function sent(listingId: string, claims: string | undefined, cvVariant: string | undefined): Promise<void> {
   const cvFile = cvVariant ? await currentCv(cvVariant) : null;
   await record(listingId, {
     route: "form",
@@ -366,20 +294,13 @@ async function email(
   cvVariant: string,
   claims: string | undefined,
 ): Promise<void> {
-  if (await isFinished(listingId))
-    throw new Error("This job already has a sent or blocked application.");
-  const { data: listing, error } = await db
-    .from("listings")
-    .select("contact_email")
-    .eq("id", listingId)
-    .maybeSingle();
+  if (await isFinished(listingId)) throw new Error("This job already has a sent or blocked application.");
+  const { data: listing, error } = await db.from("listings").select("contact_email").eq("id", listingId).maybeSingle();
   if (error) throw new Error(`Could not load the job: ${error.message}`);
-  if (!listing?.contact_email)
-    throw new Error("This job has no email address; apply through its form.");
+  if (!listing?.contact_email) throw new Error("This job has no email address; apply through its form.");
 
   const accessToken = await getGmailAccessToken();
-  if (!accessToken)
-    throw new Error("Gmail is not connected: connect it in Settings.");
+  if (!accessToken) throw new Error("Gmail is not connected: connect it in Settings.");
   const file = await currentCv(cvVariant);
   await sendEmail(accessToken, {
     to: listing.contact_email,
@@ -421,18 +342,8 @@ async function finish(summary: string): Promise<void> {
 
 /** Starts `tick` every minute while the owner is logged in to the Mac. */
 function installRunner(): void {
-  const plistPath = path.join(
-    homedir(),
-    "Library",
-    "LaunchAgents",
-    `${RUNNER_LABEL}.plist`,
-  );
-  const logPath = path.join(
-    homedir(),
-    "Library",
-    "Logs",
-    "shortlist-apply-bot.log",
-  );
+  const plistPath = path.join(homedir(), "Library", "LaunchAgents", `${RUNNER_LABEL}.plist`);
+  const logPath = path.join(homedir(), "Library", "Logs", "shortlist-apply-bot.log");
   const command = `cd '${FRONTEND_DIR}' && pnpm -s apply tick`;
   writeFileSync(
     plistPath,
@@ -454,8 +365,7 @@ function installRunner(): void {
   const loaded = spawnSync("launchctl", ["bootstrap", domain, plistPath], {
     encoding: "utf8",
   });
-  if (loaded.status !== 0)
-    throw new Error(`launchctl could not load the runner: ${loaded.stderr}`);
+  if (loaded.status !== 0) throw new Error(`launchctl could not load the runner: ${loaded.stderr}`);
   console.log(`Runner installed: ${plistPath}\nLog: ${logPath}`);
 }
 
@@ -503,10 +413,7 @@ async function main(): Promise<void> {
     case "sent":
       return sent(need(listingId, "a listing id"), values.claims, values.cv);
     case "blocked":
-      return blocked(
-        need(listingId, "a listing id"),
-        need(values.reason, "--reason"),
-      );
+      return blocked(need(listingId, "a listing id"), need(values.reason, "--reason"));
     case "email":
       return email(
         need(listingId, "a listing id"),

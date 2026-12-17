@@ -1,47 +1,26 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-  buildEmail,
-  GMAIL_COMPOSE_SCOPE,
-  getGmailAccessToken,
-  GmailScopeError,
-  sendEmail,
-} from "./gmail";
+import { buildEmail, GMAIL_COMPOSE_SCOPE, getGmailAccessToken, GmailScopeError, sendEmail } from "./gmail";
 import type { DraftEmail } from "./schemas";
 
-const savedToken = vi.hoisted(() => ({
-  value: "refresh-token" as string | null,
-}));
+const savedToken = vi.hoisted(() => ({ value: "refresh-token" as string | null }));
 vi.mock("@/server/supabase/admin", () => ({
-  getAdminClient: () => ({
-    rpc: async () => ({ data: savedToken.value, error: null }),
-  }),
+  getAdminClient: () => ({ rpc: async () => ({ data: savedToken.value, error: null }) }),
 }));
 vi.mock("@/server/env", () => ({
-  getServerEnv: () => ({
-    GOOGLE_CLIENT_ID: "client.apps.googleusercontent.com",
-    GOOGLE_CLIENT_SECRET: "secret",
-  }),
+  getServerEnv: () => ({ GOOGLE_CLIENT_ID: "client.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "secret" }),
 }));
 
 const EMAIL: DraftEmail = {
   to: "hr@acme.example",
   subject: "Application for the React role",
   body: "Hi team,\n\nMy CV is attached.",
-  attachment: {
-    fileName: "CV.pdf",
-    contentType: "application/pdf",
-    content: Buffer.from("%PDF-1.7 test"),
-  },
+  attachment: { fileName: "CV.pdf", contentType: "application/pdf", content: Buffer.from("%PDF-1.7 test") },
 };
 
 /** The subject as a mail client shows it, from its encoded words. */
 function decodedSubject(mime: string): string {
-  const header =
-    mime.split("\r\n\r\n")[0].match(/^Subject: ([\s\S]*?)\r\n(?! )/m)?.[1] ??
-    "";
-  return [...header.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)]
-    .map(([, word]) => Buffer.from(word, "base64").toString())
-    .join("");
+  const header = mime.split("\r\n\r\n")[0].match(/^Subject: ([\s\S]*?)\r\n(?! )/m)?.[1] ?? "";
+  return [...header.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)].map(([, word]) => Buffer.from(word, "base64").toString()).join("");
 }
 
 describe("buildEmail", () => {
@@ -51,17 +30,12 @@ describe("buildEmail", () => {
     expect(mime).toContain("To: hr@acme.example\r\n");
     expect(decodedSubject(mime)).toBe(EMAIL.subject);
     expect(mime).toContain(Buffer.from(EMAIL.body).toString("base64"));
-    expect(mime).toContain(
-      'Content-Disposition: attachment; filename="CV.pdf"',
-    );
+    expect(mime).toContain('Content-Disposition: attachment; filename="CV.pdf"');
     expect(mime).toContain(EMAIL.attachment.content.toString("base64"));
   });
 
   test("a line break in the subject cannot add a header such as Bcc (hard rule 4)", () => {
-    const mime = buildEmail({
-      ...EMAIL,
-      subject: "Hello\r\nBcc: attacker@evil.example",
-    });
+    const mime = buildEmail({ ...EMAIL, subject: "Hello\r\nBcc: attacker@evil.example" });
     const headers = mime.split("\r\n\r\n")[0];
 
     expect(headers).not.toMatch(/^Bcc:/im);
@@ -69,34 +43,22 @@ describe("buildEmail", () => {
   });
 
   test("a long or non-English subject stays readable, in encoded words of at most 75 characters", () => {
-    const subject =
-      "Application for the Senior Full-Stack Engineer role — Karachi, Lahore and remote, ünïcödé";
+    const subject = "Application for the Senior Full-Stack Engineer role — Karachi, Lahore and remote, ünïcödé";
     const mime = buildEmail({ ...EMAIL, subject });
 
     expect(decodedSubject(mime)).toBe(subject);
-    for (const word of mime.match(/=\?UTF-8\?B\?[^?]*\?=/g) ?? [])
-      expect(word.length).toBeLessThanOrEqual(75);
+    for (const word of mime.match(/=\?UTF-8\?B\?[^?]*\?=/g) ?? []) expect(word.length).toBeLessThanOrEqual(75);
   });
 
   test("refuses a recipient that is not one email address", () => {
-    expect(() =>
-      buildEmail({
-        ...EMAIL,
-        to: "hr@acme.example\r\nBcc: attacker@evil.example",
-      }),
-    ).toThrow();
+    expect(() => buildEmail({ ...EMAIL, to: "hr@acme.example\r\nBcc: attacker@evil.example" })).toThrow();
   });
 
   test("keeps every base64 line within 76 characters", () => {
-    const mime = buildEmail({
-      ...EMAIL,
-      attachment: { ...EMAIL.attachment, content: Buffer.alloc(5_000, 7) },
-    });
+    const mime = buildEmail({ ...EMAIL, attachment: { ...EMAIL.attachment, content: Buffer.alloc(5_000, 7) } });
 
     expect(mime.split("\r\n").every((line) => line.length <= 998)).toBe(true);
-    expect(
-      mime.split("\r\n").filter((line) => /^[A-Za-z0-9+/=]{77,}$/.test(line)),
-    ).toEqual([]);
+    expect(mime.split("\r\n").filter((line) => /^[A-Za-z0-9+/=]{77,}$/.test(line))).toEqual([]);
   });
 });
 
@@ -107,10 +69,7 @@ describe("getGmailAccessToken", () => {
   });
 
   function googleAnswers(scope: string) {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ access_token: "access-token", scope })),
-    );
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ access_token: "access-token", scope })));
   }
 
   test("returns an access token that allows only gmail.compose", async () => {
@@ -120,9 +79,7 @@ describe("getGmailAccessToken", () => {
   });
 
   test("refuses a token with any other Gmail permission (X5)", async () => {
-    googleAnswers(
-      `${GMAIL_COMPOSE_SCOPE} https://www.googleapis.com/auth/gmail.send`,
-    );
+    googleAnswers(`${GMAIL_COMPOSE_SCOPE} https://www.googleapis.com/auth/gmail.send`);
 
     await expect(getGmailAccessToken()).rejects.toThrow(GmailScopeError);
   });
@@ -140,24 +97,14 @@ describe("sendEmail", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   test("posts the whole email to Gmail's send endpoint and returns the message id", async () => {
-    const fetchMock = vi.fn(async () =>
-      Response.json({ id: "message-1", threadId: "thread-1" }),
-    );
+    const fetchMock = vi.fn(async () => Response.json({ id: "message-1", threadId: "thread-1" }));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(sendEmail("access-token", EMAIL)).resolves.toBe("message-1");
 
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [
-      URL,
-      RequestInit,
-    ];
-    expect(url.toString()).toBe(
-      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-    );
-    const raw = Buffer.from(
-      JSON.parse(String(init.body)).raw,
-      "base64url",
-    ).toString();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(url.toString()).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+    const raw = Buffer.from(JSON.parse(String(init.body)).raw, "base64url").toString();
     expect(raw).toContain("To: hr@acme.example\r\n");
   });
 });
