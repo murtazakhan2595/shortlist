@@ -30,3 +30,24 @@ export async function updateApplicationStatus(request: UpdateApplicationStatusIn
   }
   return ok(input.data);
 }
+
+/** Only a run the Mac has not picked up yet: a running bot is stopped on the Mac. */
+export async function cancelApplyRun(): Promise<Result<null>> {
+  const { db } = await requireOwner();
+  const { error } = await db
+    .from("runs")
+    .update({ status: "failed", finished_at: new Date().toISOString(), summary: "Cancelled before it started." })
+    .eq("kind", "apply")
+    .eq("status", "requested");
+  if (error) return fail("internal", `Could not cancel the apply run: ${error.message}`);
+  return ok(null);
+}
+
+// The runner on the owner's Mac picks the run up within a minute. The database allows one open apply run.
+export async function requestApplyRun(): Promise<Result<null>> {
+  const { db } = await requireOwner();
+  const { error } = await db.from("runs").insert({ kind: "apply", status: "requested" });
+  if (error?.code === "23505") return fail("conflict", "An apply run is already waiting or running.");
+  if (error) return fail("internal", `Could not start the apply run: ${error.message}`);
+  return ok(null);
+}

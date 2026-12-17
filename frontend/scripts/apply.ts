@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { FINISHED_STATUSES, LINKEDIN_DAILY_CAP, WAITING_JOB_COLUMNS, waitingJobs } from "@/lib/apply-queue";
 import { getGmailAccessToken, sendEmail } from "@/server/gmail/gmail";
 import { loadOwnerMaterial } from "@/server/owner-material";
 import { getAdminClient } from "@/server/supabase/admin";
@@ -14,13 +15,8 @@ import { getAdminClient } from "@/server/supabase/admin";
 const FRONTEND_DIR = fileURLToPath(new URL("..", import.meta.url));
 const REPO_ROOT = path.dirname(FRONTEND_DIR);
 
-export const LINKEDIN_DAILY_CAP = 15;
 const JOBS_PER_RUN = 25;
-// Hacker News puts a whole paragraph in the location.
-const LOCATION_SHOWN = 120;
 const RUN_TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
-// A job with one of these is never offered again; the owner can mark it Apply again from its page.
-const FINISHED_STATUSES = ["sent", "replied", "interview", "blocked", "skipped"];
 const CV_BUCKET = "cvs";
 const RUNNER_LABEL = "com.shortlist.apply-bot";
 
@@ -30,52 +26,6 @@ const RUNNER_LABEL = "com.shortlist.apply-bot";
 const BOT_BUILT_IN_TOOLS = "Bash,Skill,ToolSearch";
 const BOT_SETTINGS = JSON.stringify({ permissions: { deny: ["Read(//**)"] } });
 const BOT_ALLOWED_TOOLS = ["mcp__claude-in-chrome__*", "ToolSearch", "Skill", "Bash(pnpm --dir frontend -s apply:*)"].join(",");
-
-type ListingRow = {
-  id: string;
-  source: string;
-  url: string;
-  title: string;
-  company: string;
-  location: string | null;
-  contact_email: string | null;
-  labelled_at: string | null;
-  scores: { score: number; cv_variant: string | null } | null;
-  applications: { status: string }[];
-};
-
-export type WaitingJob = {
-  id: string;
-  source: string;
-  url: string;
-  title: string;
-  company: string;
-  location: string | null;
-  route: "email" | "form";
-  emailTo: string | null;
-  score: number | null;
-  cv: string | null;
-};
-
-/** Newest marks first: a job marked long ago is more likely closed. */
-export function waitingJobs(listings: ListingRow[], limit: number): WaitingJob[] {
-  return listings
-    .filter((listing) => !listing.applications.some((application) => FINISHED_STATUSES.includes(application.status)))
-    .sort((a, b) => (b.labelled_at ?? "").localeCompare(a.labelled_at ?? ""))
-    .slice(0, limit)
-    .map((listing) => ({
-      id: listing.id,
-      source: listing.source,
-      url: listing.url,
-      title: listing.title,
-      company: listing.company,
-      location: listing.location?.slice(0, LOCATION_SHOWN) ?? null,
-      route: listing.contact_email ? "email" : "form",
-      emailTo: listing.contact_email,
-      score: listing.scores?.score ?? null,
-      cv: listing.scores?.cv_variant ?? null,
-    }));
-}
 
 export function botPrompt(runId: string, browserId: string): string {
   return [
@@ -155,9 +105,7 @@ async function endRun(runId: string, status: "succeeded" | "failed", summary: st
 async function jobs(): Promise<void> {
   const { data, error } = await db
     .from("listings")
-    .select(
-      "id, source, url, title, company, location, contact_email, labelled_at, scores (score, cv_variant), applications (status)",
-    )
+    .select(WAITING_JOB_COLUMNS)
     .eq("label", "apply");
   if (error) throw new Error(`Could not load the jobs marked Apply: ${error.message}`);
 

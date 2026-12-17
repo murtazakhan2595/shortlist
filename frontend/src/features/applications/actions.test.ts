@@ -1,10 +1,11 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { updateApplicationStatus } from "./actions";
+import { cancelApplyRun, requestApplyRun, updateApplicationStatus } from "./actions";
 
 // The action with the owner check and database replaced; it never writes a real application.
 const db = vi.hoisted(() => ({
   calls: [] as string[],
   row: { sent_at: null as string | null } as { sent_at: string | null } | null,
+  insertError: null as { code: string; message: string } | null,
 }));
 vi.mock("@/server/auth/require-owner", () => {
   function query(table: string, values: Record<string, unknown>) {
@@ -20,7 +21,20 @@ vi.mock("@/server/auth/require-owner", () => {
     db.calls.push(`${table} ${JSON.stringify(values)}`);
     return Object.assign(chain, { filters });
   }
-  return { requireOwner: async () => ({ db: { from: (table: string) => ({ update: (values: Record<string, unknown>) => query(table, values) }) } }) };
+  async function insert(table: string, values: Record<string, unknown>) {
+    db.calls.push(`insert ${table} ${JSON.stringify(values)}`);
+    return { error: db.insertError };
+  }
+  return {
+    requireOwner: async () => ({
+      db: {
+        from: (table: string) => ({
+          update: (values: Record<string, unknown>) => query(table, values),
+          insert: (values: Record<string, unknown>) => insert(table, values),
+        }),
+      },
+    }),
+  };
 });
 
 const applicationId = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -28,6 +42,7 @@ const applicationId = "0f8fad5b-d9cb-469f-a165-70867728950e";
 beforeEach(() => {
   db.calls.length = 0;
   db.row = { sent_at: null };
+  db.insertError = null;
 });
 
 test("marking sent saves the status and, the first time, when it was sent", async () => {
@@ -55,4 +70,22 @@ test("an application still being prepared, or gone, is refused", async () => {
 test("only the four owner statuses are accepted", async () => {
   expect((await updateApplicationStatus({ applicationId, status: "ready" as "sent" })).ok).toBe(false);
   expect(db.calls).toEqual([]);
+});
+
+test("Go asks for an apply run", async () => {
+  expect(await requestApplyRun()).toEqual({ ok: true, data: null });
+
+  expect(db.calls).toEqual(['insert runs {"kind":"apply","status":"requested"}']);
+});
+
+test("a second Go while a run is open says so", async () => {
+  db.insertError = { code: "23505", message: "duplicate key value violates unique constraint" };
+
+  expect(await requestApplyRun()).toEqual({ ok: false, error: { code: "conflict", message: "An apply run is already waiting or running." } });
+});
+
+test("cancel only touches an apply run still waiting for the Mac", async () => {
+  expect(await cancelApplyRun()).toEqual({ ok: true, data: null });
+
+  expect(db.calls[0]).toMatch(/^runs \{"status":"failed"/);
 });

@@ -1,0 +1,76 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { AutoRefresh } from "@/components/ui/auto-refresh";
+import { Button } from "@/components/ui/button";
+import { cancelApplyRun, requestApplyRun } from "../actions";
+import type { ApplyPanel as ApplyPanelData, ApplyRun } from "../data";
+
+const TIME = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Karachi",
+});
+
+function runLine(run: ApplyRun): string {
+  if (run.status === "requested") return "Waiting for your Mac to pick it up (it checks every minute; Chrome must be open).";
+  if (run.status === "running") return `Applying since ${TIME.format(new Date(run.startedAt))}.`;
+  const when = TIME.format(new Date(run.finishedAt ?? run.startedAt));
+  return run.status === "succeeded" ? `Last run finished ${when}.` : `Last run stopped ${when}.`;
+}
+
+/** Go asks the runner on the owner's Mac to apply to every job marked Apply. */
+export function ApplyPanel({ panel }: { panel: ApplyPanelData }) {
+  const router = useRouter();
+  const [error, setError] = useState<string>();
+  const [isPending, startTransition] = useTransition();
+  const open = panel.lastRun?.status === "requested" || panel.lastRun?.status === "running";
+
+  function act(action: typeof requestApplyRun) {
+    setError(undefined);
+    startTransition(async () => {
+      const result = await action();
+      if (!result.ok) setError(result.error.message);
+      router.refresh();
+    });
+  }
+
+  return (
+    <section aria-labelledby="apply-heading" className="flex flex-col gap-3 rounded-md border border-rule p-4">
+      {open && <AutoRefresh />}
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="apply-heading" className="text-lg font-semibold">
+          Apply bot
+        </h2>
+        <div className="w-32 shrink-0">
+          {panel.lastRun?.status === "requested" ? (
+            <Button type="button" variant="secondary" onClick={() => act(cancelApplyRun)} disabled={isPending}>
+              Cancel
+            </Button>
+          ) : (
+            <Button type="button" onClick={() => act(requestApplyRun)} disabled={isPending || open || panel.waiting === 0}>
+              {isPending ? "Starting…" : "Go"}
+            </Button>
+          )}
+        </div>
+      </div>
+      <p className="text-ink-muted">
+        {panel.waiting === 1 ? "1 job marked Apply is waiting." : `${panel.waiting} jobs marked Apply are waiting.`}
+      </p>
+      {panel.lastRun && (
+        <div className="flex flex-col gap-1">
+          <p className={panel.lastRun.status === "failed" ? "text-danger" : undefined}>{runLine(panel.lastRun)}</p>
+          {panel.lastRun.summary && <p className="text-sm whitespace-pre-line text-ink-muted">{panel.lastRun.summary}</p>}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

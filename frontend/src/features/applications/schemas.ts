@@ -3,6 +3,8 @@ import type { OwnerMaterial } from "@/server/owner-material";
 
 // Server Actions:
 //   updateApplicationStatus(UpdateApplicationStatusInput) -> Result<UpdateApplicationStatusInput>
+//   requestApplyRun() -> Result<null>
+//   cancelApplyRun() -> Result<null>
 
 // The others (preparing, ready, blocked, failed) are set by the system.
 export const OWNER_SET_STATUSES = ["sent", "skipped", "replied", "interview"] as const;
