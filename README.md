@@ -1,6 +1,6 @@
 # Shortlist
 
-A personal job-search system for one owner. Every night it finds jobs, keeps the ones that fit the owner's profile, ranks them and writes a short note for each. During the day it turns a LinkedIn hiring post shared from the phone into a Gmail draft with the right CV attached, and answers application forms from screenshots. **Nothing is sent or submitted.** The system prepares; the owner reviews and sends.
+A personal job-search system for one owner. Every night it finds jobs, keeps the ones that fit the owner's profile, ranks them and writes a short note for each. During the day it turns a LinkedIn hiring post shared from the phone into a Gmail draft with the right CV attached, and answers application forms from screenshots. When the owner presses Go, an apply bot on the owner's Mac applies to the jobs marked Apply, in the owner's own browser.
 
 It is a portfolio project showing workflow design with LLMs, evaluation, cost control and security.
 
@@ -44,7 +44,7 @@ flowchart LR
 
 | Rule | How it is enforced |
 |---|---|
-| Nothing is sent | No code calls `messages.send`, `drafts.send`, `sendMail` or `createTransport`; a rule test fails the build if any does. The Gmail token is refused if it has any permission other than `gmail.compose` |
+| Sent only when the owner says Go | Only the Gmail module may send mail, and only the apply bot's `pnpm apply email` calls it; a rule test fails the build if other code does. The Gmail token is refused if it has any permission other than `gmail.compose` |
 | Only true claims | Drafts and answers come only from the stored profile and answer bank; a code check and a model check both run before a draft is saved |
 | Job posts are untrusted | The model has no access to Gmail or to any action. A draft's recipient always comes from the capture. Tests with a fake model that obeys hidden instructions in posts, forms and listings show they cause no action |
 | Only permitted sources | Automated reading only where the source's terms allow it; never LinkedIn, Wellfound or sites behind a login |
@@ -95,7 +95,7 @@ Two large open-source projects do part of what Shortlist does. Research on 14 Oc
 | Runs | Locally, inside a coding assistant | Locally, inside a coding assistant | A hosted web app, installable on Android so it appears in the share menu |
 | Data | Files | Files | Postgres, with duplicate keys so a job gets one application |
 | Work | Interactive sessions | Interactive sessions | Short steps on a queue, run nightly and on demand |
-| Output | Email text to paste and CV PDFs; its web app pre-fills forms in a browser, never submitting | Files | Gmail drafts (draft permission only) and answers to copy; nothing is submitted |
+| Output | Email text to paste and CV PDFs; its web app pre-fills forms in a browser, never submitting | Files | Gmail drafts and answers; on Go, the apply bot submits forms and sends emails |
 | Quality | A code fact check on generated PDFs; evals for scoring only | A reviewer prompt | Code and model checks on every draft, and an evaluation harness with pass bars |
 | Spending | No cap | No cap | A monthly cap that stops the nightly run |
 

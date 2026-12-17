@@ -17,10 +17,10 @@ export default function PrivacyPage() {
       <h2>What Shortlist does with your Google account</h2>
       <p>
         With your permission, Shortlist uses the Gmail permission <code>gmail.compose</code> for one thing: creating
-        draft emails in your own Gmail account, with your CV attached, for you to review.
+        emails in your own Gmail account, with your CV attached: drafts for you to review, and emails to the jobs you marked Apply when you start an apply run.
       </p>
       <ul>
-        <li>It never sends an email. Every draft waits in Gmail until you send it yourself.</li>
+        <li>It sends an email only in an apply run you start, and only to a job you marked Apply.</li>
         <li>It does not read, change or delete any email in your mailbox.</li>
         <li>No AI model is given access to your Gmail account or any data from it.</li>
       </ul>
