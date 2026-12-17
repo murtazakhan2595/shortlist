@@ -137,18 +137,38 @@ async function job(listingId: string): Promise<void> {
   );
 }
 
-async function profile(): Promise<void> {
+// Claude Code saves a longer command output to a file, which the bot may not read.
+export const PROFILE_PART_CHARS = 25_000;
+
+/** Splits at line breaks, so no line is cut in two. */
+export function profileParts(text: string, size: number): string[] {
+  const parts: string[] = [];
+  let current = "";
+  for (const line of text.split("\n")) {
+    if (current && current.length + line.length + 1 > size) {
+      parts.push(current);
+      current = "";
+    }
+    current = current ? `${current}\n${line}` : line;
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+async function profile(part: number): Promise<void> {
   const material = await loadOwnerMaterial();
-  console.log(
-    [
-      `# Profile\n\n${material.profile}`,
-      `# Answer bank\n\n${material.answerBank}`,
-      `# Writing guide\n\n${material.writingGuide}`,
-      `# Voice examples\n\n${material.voiceExamples.join("\n\n---\n\n")}`,
-      `# Email patterns\n\n${material.emailPatterns.map((pattern) => `## ${pattern.name}\n\n${pattern.content}`).join("\n\n")}`,
-      `# CVs\n\n${material.cvVariants.join(", ")}`,
-    ].join("\n\n"),
-  );
+  const text = [
+    `# Profile\n\n${material.profile}`,
+    `# Answer bank\n\n${material.answerBank}`,
+    `# Writing guide\n\n${material.writingGuide}`,
+    `# Voice examples\n\n${material.voiceExamples.join("\n\n---\n\n")}`,
+    `# Email patterns\n\n${material.emailPatterns.map((pattern) => `## ${pattern.name}\n\n${pattern.content}`).join("\n\n")}`,
+    `# CVs\n\n${material.cvVariants.join(", ")}`,
+  ].join("\n\n");
+  const parts = profileParts(text, PROFILE_PART_CHARS);
+  if (!Number.isInteger(part) || part < 1 || part > parts.length) throw new Error(`--part must be 1 to ${parts.length}`);
+  const next = part < parts.length ? ` Next: apply profile --part ${part + 1}.` : " That was the last part.";
+  console.log(`[Part ${part} of ${parts.length}.${next}]\n\n${parts[part - 1]}`);
 }
 
 async function currentCv(variant: string): Promise<{ id: string; fileName: string; content: Buffer }> {
@@ -425,7 +445,7 @@ const USAGE = `pnpm apply <command>
   tick                                          pick up a requested run and start the bot (the runner calls this)
   jobs                                          the jobs waiting, and LinkedIn applications left today
   job <listingId>                               one job's details and post
-  profile                                       the owner's profile, answer bank and writing guide
+  profile [--part N]                            the owner's profile, answer bank and writing guide, in parts
   cv <variant>                                  save a CV to a local file and print its path
   sent <listingId> [--claims ..] [--cv ..]      record a submitted application
   blocked <listingId> --reason ..               record a job that could not be applied to
@@ -443,6 +463,7 @@ async function main(): Promise<void> {
       subject: { type: "string" },
       body: { type: "string" },
       summary: { type: "string" },
+      part: { type: "string" },
     },
   });
   const [command, listingId] = positionals;
@@ -459,7 +480,7 @@ async function main(): Promise<void> {
     case "job":
       return job(need(listingId, "a listing id"));
     case "profile":
-      return profile();
+      return profile(Number(values.part ?? "1"));
     case "cv":
       return cv(need(listingId, "a CV variant"));
     case "sent":
