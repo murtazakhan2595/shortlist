@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { botPrompt, profileParts, timeZoneMention } from "./apply";
+import { botPrompt, linkedinJobId, profileParts, timeZoneMention } from "./apply";
 
 vi.mock("@/server/supabase/admin", () => ({ getAdminClient: () => ({}) }));
 
@@ -34,5 +34,17 @@ describe("timeZoneMention", () => {
 
   test("lets an email without one through", () => {
     expect(timeZoneMention("Flexible, and happy to overlap with the team's core hours. CV attached.")).toBeNull();
+  });
+});
+
+describe("linkedinJobId", () => {
+  test("reads the id from a LinkedIn job address, with or without a slug and tracking", () => {
+    expect(linkedinJobId("https://www.linkedin.com/jobs/view/4123456789/")).toBe("4123456789");
+    expect(linkedinJobId("https://www.linkedin.com/jobs/view/senior-engineer-at-acme-4123456789?trk=public")).toBe("4123456789");
+  });
+
+  test("refuses any other address", () => {
+    expect(linkedinJobId("https://evil.example/jobs/view/4123456789")).toBeNull();
+    expect(linkedinJobId("https://www.linkedin.com/feed/update/123")).toBeNull();
   });
 });
