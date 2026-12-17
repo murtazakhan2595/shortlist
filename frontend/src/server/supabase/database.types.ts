@@ -19,6 +19,7 @@ export type Database = {
           blocked_reason: string | null
           body: string | null
           capture_id: string | null
+          claims: string | null
           created_at: string
           cv_file_id: string | null
           email_pattern_id: string | null
@@ -45,6 +46,7 @@ export type Database = {
           blocked_reason?: string | null
           body?: string | null
           capture_id?: string | null
+          claims?: string | null
           created_at?: string
           cv_file_id?: string | null
           email_pattern_id?: string | null
@@ -70,6 +72,7 @@ export type Database = {
           blocked_reason?: string | null
           body?: string | null
           capture_id?: string | null
+          claims?: string | null
           created_at?: string
           cv_file_id?: string | null
           email_pattern_id?: string | null
@@ -541,6 +544,7 @@ export type Database = {
           listings_scored: number
           started_at: string
           status: string
+          summary: string | null
         }
         ComputedFields: never
         Insert: {
@@ -553,6 +557,7 @@ export type Database = {
           listings_scored?: number
           started_at?: string
           status?: string
+          summary?: string | null
         }
         Update: {
           applications_prepared?: number
@@ -564,6 +569,7 @@ export type Database = {
           listings_scored?: number
           started_at?: string
           status?: string
+          summary?: string | null
         }
         Relationships: []
       }
