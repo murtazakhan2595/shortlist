@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { buildEmail, GMAIL_COMPOSE_SCOPE, getGmailAccessToken, GmailScopeError } from "./gmail";
+import { buildEmail, GMAIL_COMPOSE_SCOPE, getGmailAccessToken, GmailScopeError, sendEmail } from "./gmail";
 import type { DraftEmail } from "./schemas";
 
 const savedToken = vi.hoisted(() => ({ value: "refresh-token" as string | null }));
@@ -90,5 +90,21 @@ describe("getGmailAccessToken", () => {
 
     await expect(getGmailAccessToken()).resolves.toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("sendEmail", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("posts the whole email to Gmail's send endpoint and returns the message id", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ id: "message-1", threadId: "thread-1" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(sendEmail("access-token", EMAIL)).resolves.toBe("message-1");
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(url.toString()).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+    const raw = Buffer.from(JSON.parse(String(init.body)).raw, "base64url").toString();
+    expect(raw).toContain("To: hr@acme.example\r\n");
   });
 });

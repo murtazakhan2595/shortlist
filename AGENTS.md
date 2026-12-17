@@ -129,6 +129,7 @@ All UI and visual design work uses the Claude design skill. Do not hand-roll new
 - `frontend/`: the Next.js app; its `src/` follows the Architecture section above. Run its commands from this folder.
 - `supabase/`: migrations (`migrations/`), database tests (`tests/`) and Supabase configuration. There is one Supabase project, used for development, tests and real use; there is no local stack. New migrations are applied with `supabase db push` while building, and again by CI on merge to `main`. Database tests run in a transaction that is rolled back; integration tests delete the rows they create.
 - `docs/`: requirements, plan and research.
+- `.claude/skills/apply-run/`: the apply bot's instructions, which `claude -p` follows on the owner's Mac. `frontend/scripts/apply.ts` (`pnpm apply`) is its only way to the database and Gmail, and starts it from the launchd runner (`pnpm apply install-runner`).
 
 ## Testing
 

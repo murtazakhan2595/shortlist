@@ -13,6 +13,7 @@ export const GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compos
 const CONSENT_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const DRAFTS_URL = "https://gmail.googleapis.com/gmail/v1/users/me/drafts";
+const SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 
 export class GmailScopeError extends Error {
   constructor(granted: string) {
@@ -77,6 +78,18 @@ export async function createDraft(accessToken: string, email: DraftEmail): Promi
     }),
   );
   return created.id;
+}
+
+/** Only the apply bot's `pnpm apply email` sends, in a run the owner started. Returns Gmail's message id. */
+export async function sendEmail(accessToken: string, email: DraftEmail): Promise<string> {
+  const sent = DraftSchema.parse(
+    await callGmail(new URL(SEND_URL), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ raw: Buffer.from(buildEmail(email)).toString("base64url") }),
+    }),
+  );
+  return sent.id;
 }
 
 // The subject comes from a model reading an untrusted job post, so it is always encoded:

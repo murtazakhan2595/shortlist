@@ -411,7 +411,7 @@ Why (owner, 17 December 2026): about 130 applications were prepared and almost n
 
 Owner's decisions (17 December 2026):
 
-- **How it runs.** Like the social phone agent: a launchd job on the owner's Mac checks for a run every minute and starts `claude -p` with Claude in Chrome, which follows the `apply-run` skill in the owner's own Chrome. Claude runs on the owner's subscription, so a run costs no model money. Shortlist is the remote: Go asks for a run; the Mac picks it up. The Mac must be awake with Chrome open.
+- **How it runs.** A launchd job on the owner's Mac checks for a run every minute and starts `claude -p` with Claude in Chrome, which follows the `apply-run` skill in the owner's own Chrome. Claude runs on the owner's subscription, so a run costs no model money. Shortlist is the remote: Go asks for a run; the Mac picks it up. The Mac must be awake with Chrome open.
 - **Approval.** Marking a job Apply is the approval. The first runs only take jobs the owner marked; later, jobs above a score may be applied to without a mark.
 - **No fill-in-the-blanks.** The bot answers every question itself and never hands one back. An experience gap never stops a well-matched job: the bot links it to the closest real work, in the owner's voice, and records the claim. It never invents years, employers, projects, degrees, certifications or work authorisation (principle 2).
 - **Time zone.** Applications and emails never mention the owner's time zone or Pakistan hours. Asked directly, the answer is that the owner is flexible and overlaps with the team's hours.
