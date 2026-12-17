@@ -14,6 +14,7 @@ const CONSENT_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const DRAFTS_URL = "https://gmail.googleapis.com/gmail/v1/users/me/drafts";
 const SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+const PROFILE_URL = "https://gmail.googleapis.com/gmail/v1/users/me/profile";
 
 export class GmailScopeError extends Error {
   constructor(granted: string) {
@@ -96,6 +97,12 @@ export async function deleteDraft(accessToken: string, draftId: string): Promise
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!response.ok && response.status !== 404) throw new Error(`Gmail answered ${response.status}: ${await response.text()}`);
+}
+
+/** The connected account's address, where the replies to its emails arrive. */
+export async function gmailAddress(accessToken: string): Promise<string> {
+  const profile = await callGmail(new URL(PROFILE_URL), { headers: { Authorization: `Bearer ${accessToken}` } });
+  return z.object({ emailAddress: z.email() }).parse(profile).emailAddress;
 }
 
 /** Only the apply bot's `pnpm apply email` sends, in a run the owner started. Returns Gmail's message id. */
