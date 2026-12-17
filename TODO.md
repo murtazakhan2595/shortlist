@@ -25,6 +25,13 @@ On the Jobs page, **Apply** means the owner already applied and **Skip** means n
 - [x] Pay floor 350k PKR a month (1,250 USD), in rupees or dollars (owner, 2026-12-18)
 - [ ] A `rejected` status, so rejections are told apart from other replies (needs a migration; ask the owner before db push)
 
+## To discuss with the owner (18 Dec)
+
+- [ ] "Keep going": while jobs wait, a run that ends starts the next one, so one Go can work through the night
+- [ ] A `rejected` status, so rejections are told apart from other replies (needs a migration: ask before db push)
+- [ ] LinkedIn yields only 0-2 new jobs a run: more searches, other keywords, or a longer look-back
+- [ ] The owner's follow-ups from the night's runs (replies, jobs to apply to by hand, answers to check, Gmail drafts to clean up) are in the git-ignored `private/owner-todo.md`
+
 ## Later
 
 - [ ] The owner refreshes the profile and answer bank with the work done since October
