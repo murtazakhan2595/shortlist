@@ -297,6 +297,14 @@ async function blocked(listingId: string, reason: string): Promise<void> {
   console.log("Recorded as blocked.");
 }
 
+// The owner's rule: an application never names the owner's time zone, working hours or country, as it costs
+// replies. Checked here in code, because the profile's writing guide asks for an availability line.
+const TIME_ZONE_WORDS = /\b(UTC|GMT|PKT|CET|EST|PST|time[ -]?zones?|Pakistan|Karachi|Lahore|Islamabad)\b/i;
+
+export function timeZoneMention(text: string): string | null {
+  return text.match(TIME_ZONE_WORDS)?.[0] ?? null;
+}
+
 // The address comes from the job's row, read by code, never from the bot (hard rule 4).
 async function email(
   listingId: string,
@@ -305,6 +313,11 @@ async function email(
   cvVariant: string,
   claims: string | undefined,
 ): Promise<void> {
+  const mention = timeZoneMention(`${subject}\n${body}`);
+  if (mention)
+    throw new Error(
+      `Not sent: the email mentions "${mention}". Never name a time zone, working hours or country; rewrite and send again.`,
+    );
   await assertMayApply(listingId);
   const { data: listing, error } = await db.from("listings").select("contact_email").eq("id", listingId).maybeSingle();
   if (error) throw new Error(`Could not load the job: ${error.message}`);

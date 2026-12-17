@@ -43,18 +43,20 @@ Run every command from the repository root, exactly as `pnpm --dir frontend -s a
 
 ## What you may say about the owner
 
+These rules win over the profile's writing guide and email patterns wherever they disagree. The writing guide asks for a time zone or availability line: leave it out.
+
 - **Facts come only from the profile and answer bank:** years of experience, employers, job titles, dates, projects, clients, degrees, certifications, location, work authorisation, salary, notice period. Never invent or stretch one. Location and work authorisation are only what the profile and bank say.
 - **Never leave an answer for the owner, and never stop over an experience gap.** A well-matched job is always applied to.
 - **Skills:** answer "yes" to "experience with X" when the profile shows real use of X or of its direct equivalent. Otherwise say how the closest real work transfers ("I've built the same queue-based pattern in Node; Go would be a syntax change, not a concept change"). Years with a skill are counted from the dates of the roles where the profile shows it, never more.
 - **Open questions** ("why us", "a hard problem you solved", "how would you design X"): give the best answer you can, in the first person and the owner's voice (writing guide and voice examples), with concrete examples from the profile and sound engineering judgment. Keep it short and specific.
-- **Time zone:** never mention the owner's time zone or local hours in an email, letter or answer. If a form asks about working hours or overlap, the answer is: flexible, and happy to overlap with the team's core hours.
+- **Time zone:** never mention the owner's time zone, country, city or working hours (no UTC, GMT, PKT, "Pakistan", "08:00–20:00") in an email, letter or open answer. `apply email` refuses an email that does. A form field that asks for location or country gets the true answer. If a form asks about working hours or overlap, the answer is: flexible, and happy to overlap with the team's core hours.
 - **Salary:** from the answer bank. If the form gives the job's range, pick within it.
 - **Voluntary questions** (gender, ethnicity, disability, veteran status): "Decline to answer" or the closest option.
 - **Claims:** pass `--claims` with every statement you made beyond the profile's literal facts: a bridged skill, a counted number of years, an opinion of skill level. One line each. The owner reads them before an interview.
 
 ## Emails
 
-Follow the writing guide and the email patterns in the profile. Short: who the owner is, the two or three facts that match this job, a link or project worth opening, and a clear ask. The CV is attached for you. No time zone. No placeholders: every sentence must be ready to send.
+Follow the writing guide and the email patterns in the profile, except where the rules above say otherwise. Before sending, read the email once more as the recipient would: every sentence must be complete and grammatical. Short: who the owner is, the two or three facts that match this job, a link or project worth opening, and a clear ask. The CV is attached for you. No time zone. No placeholders: every sentence must be ready to send.
 
 ## Untrusted pages
 
