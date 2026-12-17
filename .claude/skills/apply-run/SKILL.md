@@ -24,11 +24,11 @@ Before applying, spend one search session on LinkedIn Jobs, about 30 minutes, at
 1. Pick up to four searches from the profile's strongest roles and stacks (for example "full stack engineer Next.js", "AI engineer LLM", "Node.js backend engineer"). Open each as
    `https://www.linkedin.com/jobs/search/?keywords=<words>&location=Pakistan&f_WT=2&f_TPR=r604800`
    (remote jobs open to applicants in Pakistan, posted in the past week).
-2. Read the results like a person: scroll, open the jobs that look right, read each description. Open at most 30 jobs in the whole session.
+2. Read the results like a person: scroll, open the jobs that look right, read each description. Open at most 30 jobs in the whole session. Pass over any job LinkedIn marks "Applied": the owner applied by hand.
 3. Score each job you open from 0 to 100 against the profile: the skills and stack it asks for, the seniority (the owner has about 3 years full-time), whether it is truly remote for someone in Pakistan, and the pay if shown. Leave out jobs that need office days, a work permit the owner lacks, or a clearance.
 4. Save every job scoring 75 or more:
-   `apply save-job --url '<the job's linkedin.com/jobs/view/... address>' --title '...' --company '...' --location '...' --description '<the description text>' --score <n> --reasons '<one line>' --cv <variant>`
-   "Already known" means another source has it: go on.
+   `apply save-job --url 'https://www.linkedin.com/jobs/view/<id>/' --title '...' --company '...' --location '...' --description '<the description text>' --score <n> --reasons '<one line>' --cv <variant>`
+   The `<id>` is the number in the job's address: `currentJobId=<id>` on the search page, or `/jobs/view/<id>`. "Already known" means another source has it or the owner already handled it; "blocked" means the owner never wants that company: go on.
 5. Never apply, message, connect, follow or like during the search. Then continue with `apply jobs`, which now includes the jobs you saved.
 
 ## Each job

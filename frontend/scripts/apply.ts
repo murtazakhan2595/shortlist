@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { isBlockedCompany } from "@/features/discovery/steps/eligibility";
 import { FINISHED_STATUSES, LINKEDIN_DAILY_CAP, selectWaitingListings, waitingJobs } from "@/lib/apply-queue";
 import { deleteDraft, draftExists, getGmailAccessToken, sendEmail } from "@/server/gmail/gmail";
 import { loadOwnerMaterial } from "@/server/owner-material";
@@ -439,32 +440,47 @@ async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant:
   if (runError) throw new Error(`Could not check the run: ${runError.message}`);
   if (!run) throw new Error("No apply run is running: the owner has not pressed Go.");
 
-  const now = new Date();
-  const { data: listing, error } = await db
-    .from("listings")
-    .insert({
-      source: "linkedin",
-      source_id: jobId,
-      url: `https://www.linkedin.com/jobs/view/${jobId}/`,
-      title: job.title,
-      company: job.company,
-      location: job.location ?? null,
-      tags: /remote/i.test(job.location ?? "") ? ["remote"] : [],
-      eligibility: "eligible",
-      description: job.description.slice(0, DESCRIPTION_MAX_CHARS),
-      fingerprint: jobKey(job.company, job.title),
-      posted_at: now.toISOString(),
-      expires_at: new Date(now.getTime() + LINKEDIN_JOB_DAYS * 24 * 60 * 60 * 1000).toISOString(),
-    })
-    .select("id")
-    .single();
-  // The same job from LinkedIn or another source is saved once.
-  if (error?.code === "23505") return console.log("Already known: not saved again.");
-  if (error) throw new Error(`Could not save the job: ${error.message}`);
+  const settings = await db.from("settings").select("blocked_companies").single();
+  if (settings.error) throw new Error(`Could not read blocked companies: ${settings.error.message}`);
+  if (isBlockedCompany(job.company, settings.data.blocked_companies)) {
+    return console.log("A company the owner blocked: not saved.");
+  }
 
-  const scored = await db.from("scores").insert({ listing_id: listing.id, score, reasons, cv_variant: cvVariant });
-  if (scored.error) throw new Error(`Saved the job but not its score: ${scored.error.message}`);
-  console.log(`Saved as ${listing.id}.`);
+  // Saved through the nightly function, so a job the owner already captured or answered a form for is left out.
+  const now = new Date();
+  const { data: saved, error } = await db.rpc("save_new_listings", {
+    new_listings: [
+      {
+        source: "linkedin",
+        source_id: jobId,
+        url: `https://www.linkedin.com/jobs/view/${jobId}/`,
+        title: job.title,
+        company: job.company,
+        location: job.location ?? null,
+        tags: /remote/i.test(job.location ?? "") ? ["remote"] : [],
+        // The function fills every column, so ones with defaults are given here.
+        countries: [],
+        seniority: [],
+        categories: [],
+        eligibility: "eligible",
+        description: job.description.slice(0, DESCRIPTION_MAX_CHARS),
+        fingerprint: jobKey(job.company, job.title),
+        posted_at: now.toISOString(),
+        expires_at: new Date(now.getTime() + LINKEDIN_JOB_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+      },
+    ],
+  });
+  if (error) throw new Error(`Could not save the job: ${error.message}`);
+  const listingId = saved[0];
+  if (!listingId) return console.log("Already known or already handled by the owner: not saved.");
+
+  const scored = await db.from("scores").insert({ listing_id: listingId, score, reasons, cv_variant: cvVariant });
+  if (scored.error) {
+    // Without a score the queue never shows the job, and saving it again would say "Already known".
+    await db.from("listings").delete().eq("id", listingId);
+    throw new Error(`Could not save the job's score, so the job was not saved: ${scored.error.message}`);
+  }
+  console.log(`Saved as ${listingId}.`);
 }
 
 async function finish(summary: string): Promise<void> {
