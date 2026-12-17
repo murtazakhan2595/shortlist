@@ -14,7 +14,7 @@ Run every command from the repository root, exactly as `pnpm --dir frontend -s a
 ## Start
 
 1. Call `select_browser` with the deviceId the prompt gives, then `tabs_context_mcp` with `createIfEmpty: true`. Work only in your own tab group. Never touch the owner's other tabs.
-2. `apply profile`: read all of it. It is everything true about the owner: profile, answer bank, writing guide, voice examples and CV names.
+2. `apply profile`, then `apply profile --part 2` and so on until it says it was the last part: read all of it. It is everything true about the owner: profile, answer bank, writing guide, voice examples and CV names.
 3. `apply jobs`: the jobs waiting, newest first, and how many LinkedIn applications are left today.
 
 ## Each job
