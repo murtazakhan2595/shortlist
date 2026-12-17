@@ -52,16 +52,35 @@ export function ApplyPanel({ panel }: { panel: ApplyPanelData }) {
               Cancel
             </Button>
           ) : (
-            <Button type="button" onClick={() => act(requestApplyRun)} disabled={isPending || open || panel.waiting === 0}>
+            <Button type="button" onClick={() => act(requestApplyRun)} disabled={isPending || open}>
               {isPending ? "Starting…" : "Go"}
             </Button>
           )}
         </div>
       </div>
       <p className="text-ink-muted">
-        {panel.waiting === 1 ? "1 job" : `${panel.waiting} jobs`} not applied to yet, scored {APPLY_MIN_SCORE} or more. The bot marks
-        each one Apply once it has applied.
+        {panel.waiting === 1 ? "1 job" : `${panel.waiting} jobs`} not applied to yet, scored {APPLY_MIN_SCORE} or more. Each run first
+        searches LinkedIn for more, and the bot marks each job Apply once it has applied.
       </p>
+      {panel.needsYou.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="font-semibold">Needs you ({panel.needsYou.length})</h3>
+          <p className="text-sm text-ink-muted">
+            Filled in up to a CAPTCHA. Solve it and submit in the tab the bot left open, or open the job here. The next run records it
+            sent once the company&apos;s receipt is in Gmail.
+          </p>
+          <ul className="flex flex-col gap-1">
+            {panel.needsYou.map((job) => (
+              <li key={job.id} className="text-sm">
+                <a href={job.url} target="_blank" rel="noreferrer" className="underline">
+                  {job.title} at {job.company}
+                </a>
+                <span className="text-ink-muted"> · {job.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {panel.lastRun && (
         <div className="flex flex-col gap-1">
           <p className={panel.lastRun.status === "failed" ? "text-danger" : undefined}>{runLine(panel.lastRun)}</p>

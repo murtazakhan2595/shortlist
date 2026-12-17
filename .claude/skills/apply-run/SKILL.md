@@ -15,7 +15,8 @@ Run every command from the repository root, exactly as `pnpm --dir frontend -s a
 
 1. Call `select_browser` with the deviceId the prompt gives, then `tabs_context_mcp` with `createIfEmpty: true`. Work only in your own tab group. Never touch the owner's other tabs.
 2. `apply profile`, then `apply profile --part 2` and so on until it says it was the last part: read all of it. It is everything true about the owner: profile, answer bank, writing guide, voice examples and CV names.
-3. `apply jobs`: the jobs waiting, newest first, how many LinkedIn applications are left today, and the owner's Gmail address (`gmail`).
+3. `apply jobs`: the jobs waiting, newest first, how many LinkedIn applications are left today, the owner's Gmail address (`gmail`), the pay floor (`payFloor`) and the forms left for the owner (`needsYou`).
+4. For each `needsYou` job (filled in earlier, stopped at a CAPTCHA): `apply job <id>`, then read its `earlierMailSearch` in Gmail. If the company's receipt or confirmation for that role is there, the owner submitted it: `apply sent <id> --claims 'Owner submitted after the CAPTCHA'`. Otherwise leave it.
 
 ## Search LinkedIn first
 
@@ -25,7 +26,7 @@ Before applying, spend one search session on LinkedIn Jobs, about 30 minutes, at
    `https://www.linkedin.com/jobs/search/?keywords=<words>&location=Pakistan&f_WT=2&f_TPR=r604800`
    (remote jobs open to applicants in Pakistan, posted in the past week). If LinkedIn adds filters of its own, such as a salary filter, open the address again as written.
 2. Read the results like a person: scroll through the first two pages of each search, open every job whose title fits, read each description. Open at most 40 jobs in the whole session. Pass over any job LinkedIn marks "Applied": the owner applied by hand.
-3. Score each job you open from 0 to 100 against the profile: the skills and stack it asks for, whether it is truly remote for someone in Pakistan, and the pay if shown. The years of experience a post asks for never lower the score: the owner applies to well-matched roles whatever the years. Leave out jobs that need office days, a work permit the owner lacks, or a clearance.
+3. Score each job you open from 0 to 100 against the profile: the skills and stack it asks for, whether it is truly remote for someone in Pakistan, and the pay if shown. Pay below `payFloor` leaves a job out, in US dollars or rupees alike (`pkrPerMonth`); it overrides any figure in the profile. The years of experience a post asks for never lower the score: the owner applies to well-matched roles whatever the years. Leave out jobs that need office days, a work permit the owner lacks, or a clearance.
 4. Save every job scoring 75 or more:
    `apply save-job --url 'https://www.linkedin.com/jobs/view/<id>/' --title '...' --company '...' --location '...' --description '<the description text>' --score <n> --reasons '<one line>' --cv <variant>`
    The `<id>` is the number in the job's address: `currentJobId=<id>` on the search page, or `/jobs/view/<id>`. "Already known" means another source has it or the owner already handled it; "blocked" means the owner never wants that company: go on.
@@ -51,10 +52,11 @@ Before applying, spend one search session on LinkedIn Jobs, about 30 minutes, at
    - it is closed, gone or no longer accepts applications;
    - the post requires working on-site or hybrid (office days) in a city or country the owner does not live in, or says remote only within a region that leaves the owner out;
    - it needs a login, a new account, a password or a one-time code (LinkedIn is already logged in);
-   - a CAPTCHA, "are you human" check or other bot check appears. Never try to get past one;
+   - a CAPTCHA, "are you human" check or other bot check appears before you can fill in the form. Never try to get past one;
    - it asks for payment, ID documents or bank details;
    - it requires something the owner truly does not have, and the form asks it as a yes or no: for example, being based in the US, a security clearance or a work permit the profile does not list. Answer truthfully; if the truthful answer ends the application, stop and record why.
-6. Pace yourself like a person: read the page before filling it, one job at a time, no tabs opened in advance.
+6. **A CAPTCHA at the submit step:** never try to solve or get past it. Fill in every field as usual, do not submit, and run `apply needs-you <id> --reason 'CAPTCHA before submit' --cv <variant> --claims '...'`. Leave that tab open for the owner and go on to the next job.
+7. Pace yourself like a person: read the page before filling it, one job at a time, no tabs opened in advance.
 
 ## What you may say about the owner
 
@@ -95,5 +97,5 @@ After the jobs, look for replies to the owner's applications in Gmail. You only 
 ## Finish
 
 After the last job, or when the browser stops responding, run
-`apply finish --summary '<sent N: X by email, Y by form; blocked M: short reasons; replies and interviews found; anything the owner should fix>'`,
+`apply finish --summary '<sent N: X by email, Y by form; needs you K: company and role; blocked M: short reasons; replies and interviews found; anything the owner should fix>'`,
 then reply with the same summary.

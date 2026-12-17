@@ -8,6 +8,9 @@ export const APPLY_MIN_SCORE = 75;
 export const LINKEDIN_DAILY_CAP = 15;
 // A job with one of these is never offered again.
 export const FINISHED_STATUSES = ["sent", "replied", "interview", "blocked", "skipped"];
+// A job the bot filled in up to a CAPTCHA waits for the owner to solve it and submit: an application
+// "ready" whose note starts with this. The bot records it sent once the company's receipt is in Gmail.
+export const NEEDS_YOU = "Needs you: ";
 // Hacker News puts a whole paragraph in the location.
 const LOCATION_SHOWN = 120;
 
@@ -16,7 +19,7 @@ export function selectWaitingListings(db: SupabaseClient<Database>, now: Date) {
   return db
     .from("listings")
     .select(
-      "id, source, url, title, company, location, contact_email, posted_at, scores!inner (score, cv_variant), applications (status)",
+      "id, source, url, title, company, location, contact_email, posted_at, scores!inner (score, cv_variant), applications (status, blocked_reason)",
     )
     .is("label", null)
     .neq("eligibility", "excluded")
@@ -34,7 +37,7 @@ export type ListingRow = {
   contact_email: string | null;
   posted_at: string | null;
   scores: { score: number; cv_variant: string | null } | null;
-  applications: { status: string }[];
+  applications: { status: string; blocked_reason: string | null }[];
 };
 
 export type WaitingJob = {
@@ -50,10 +53,32 @@ export type WaitingJob = {
   cv: string | null;
 };
 
-/** Newest posts first: an old post is more likely closed. */
+function needsYou(listing: ListingRow): string | null {
+  const handedOff = listing.applications.find(
+    (application) => application.status === "ready" && application.blocked_reason?.startsWith(NEEDS_YOU),
+  );
+  return handedOff?.blocked_reason?.slice(NEEDS_YOU.length) ?? null;
+}
+
+function isFinished(listing: ListingRow): boolean {
+  return listing.applications.some((application) => FINISHED_STATUSES.includes(application.status));
+}
+
+export type HandedOffJob = { id: string; title: string; company: string; url: string; reason: string };
+
+/** Jobs filled in up to a CAPTCHA, waiting for the owner. */
+export function handedOffJobs(listings: ListingRow[]): HandedOffJob[] {
+  return listings.flatMap((listing) => {
+    const reason = needsYou(listing);
+    if (reason === null || isFinished(listing)) return [];
+    return [{ id: listing.id, title: listing.title, company: listing.company, url: listing.url, reason }];
+  });
+}
+
+/** Newest posts first: an old post is more likely closed. Jobs handed to the owner are left out. */
 export function waitingJobs(listings: ListingRow[], limit: number): WaitingJob[] {
   return listings
-    .filter((listing) => !listing.applications.some((application) => FINISHED_STATUSES.includes(application.status)))
+    .filter((listing) => !isFinished(listing) && needsYou(listing) === null)
     .sort((a, b) => (b.posted_at ?? "").localeCompare(a.posted_at ?? ""))
     .slice(0, limit)
     .map((listing) => ({

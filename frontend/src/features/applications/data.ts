@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { selectWaitingListings, waitingJobs } from "@/lib/apply-queue";
+import { type HandedOffJob, handedOffJobs, selectWaitingListings, waitingJobs } from "@/lib/apply-queue";
 import { sourceName } from "@/lib/source-names";
 import { requireOwner } from "@/server/auth/require-owner";
 import { findOpenFailures, type OpenFailure } from "@/server/queue/failed-steps";
@@ -128,6 +128,8 @@ export type ApplyPanel = {
   waiting: number;
   /** The newest run, which may still be waiting or running. */
   lastRun: ApplyRun | null;
+  /** Forms the bot filled in up to a CAPTCHA, for the owner to submit. */
+  needsYou: HandedOffJob[];
 };
 
 export async function getApplyPanel(): Promise<ApplyPanel> {
@@ -147,6 +149,7 @@ export async function getApplyPanel(): Promise<ApplyPanel> {
 
   return {
     waiting: waitingJobs(listings.data, Number.POSITIVE_INFINITY).length,
+    needsYou: handedOffJobs(listings.data),
     lastRun: run.data && {
       status: run.data.status,
       startedAt: run.data.started_at,

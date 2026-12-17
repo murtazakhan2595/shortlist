@@ -145,7 +145,7 @@ export function minimumYearsRequired(description: string): number | null {
 // --- Pay: dropped only when stated below the floor ---
 
 // Rough rates: a few percent either way does not matter for a floor. Pay in another currency counts as unstated.
-const USD_PER_UNIT: Record<string, number> = { USD: 1, EUR: 1.1, GBP: 1.3, CAD: 0.73, AUD: 0.66 };
+const USD_PER_UNIT: Record<string, number> = { USD: 1, EUR: 1.1, GBP: 1.3, CAD: 0.73, AUD: 0.66, PKR: 1 / 280 };
 const MONTHS_PER_PERIOD: Record<string, number> = { hour: 1 / 160, month: 1, year: 12 };
 
 export function monthlyPayUsd(listing: Listing): number | null {

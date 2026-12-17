@@ -8,7 +8,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isBlockedCompany } from "@/features/discovery/steps/eligibility";
-import { FINISHED_STATUSES, LINKEDIN_DAILY_CAP, selectWaitingListings, waitingJobs } from "@/lib/apply-queue";
+import {
+  FINISHED_STATUSES,
+  handedOffJobs,
+  LINKEDIN_DAILY_CAP,
+  NEEDS_YOU,
+  selectWaitingListings,
+  waitingJobs,
+} from "@/lib/apply-queue";
 import { deleteDraft, draftExists, getGmailAccessToken, gmailAddress, sendEmail } from "@/server/gmail/gmail";
 import { loadOwnerMaterial } from "@/server/owner-material";
 import { jobKey } from "@/server/job-key";
@@ -18,6 +25,8 @@ const FRONTEND_DIR = fileURLToPath(new URL("..", import.meta.url));
 const REPO_ROOT = path.dirname(FRONTEND_DIR);
 
 const JOBS_PER_RUN = 25;
+// Rough, as in the nightly filter: a floor does not need the day's rate.
+const PKR_PER_USD = 280;
 const RUN_TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
 const CV_BUCKET = "cvs";
 const RUNNER_LABEL = "com.shortlist.apply-bot";
@@ -131,10 +140,14 @@ async function jobs(): Promise<void> {
     .gte("sent_at", startOfToday.toISOString());
   if (linkedin.error) throw new Error(`Could not count today's LinkedIn applications: ${linkedin.error.message}`);
 
+  const settings = await db.from("settings").select("pay_floor_usd_month").single();
+  if (settings.error) throw new Error(`Could not read the pay floor: ${settings.error.message}`);
   const accessToken = await getGmailAccessToken();
   const list = {
     gmail: accessToken ? await gmailAddress(accessToken) : null,
+    payFloor: { usdPerMonth: settings.data.pay_floor_usd_month, pkrPerMonth: settings.data.pay_floor_usd_month * PKR_PER_USD },
     linkedinLeftToday: Math.max(0, LINKEDIN_DAILY_CAP - (linkedin.count ?? 0)),
+    needsYou: handedOffJobs(data),
     jobs: waitingJobs(data, JOBS_PER_RUN),
   };
   console.log(JSON.stringify(list, null, 2));
@@ -218,10 +231,10 @@ async function cv(variant: string): Promise<void> {
 
 type ApplicationFields = {
   route: "email" | "form";
-  status: "sent" | "blocked";
+  status: "sent" | "blocked" | "ready";
   sent_at?: string;
   claims?: string | null;
-  blocked_reason?: string;
+  blocked_reason?: string | null;
   cv_file_id?: string;
   recipient_email?: string;
   gmail_draft_id?: null;
@@ -298,6 +311,7 @@ async function sent(listingId: string, claims: string | undefined, cvVariant: st
     status: "sent",
     sent_at: new Date().toISOString(),
     claims: claims || null,
+    blocked_reason: null,
     ...(cvFile && { cv_file_id: cvFile.id }),
   });
   console.log("Recorded as sent.");
@@ -311,6 +325,25 @@ async function blocked(listingId: string, reason: string): Promise<void> {
     blocked_reason: reason,
   });
   console.log("Recorded as blocked.");
+}
+
+// The owner solves the CAPTCHA and submits in the tab the bot left open; the job leaves the queue meanwhile.
+async function needsYouCommand(
+  listingId: string,
+  reason: string,
+  claims: string | undefined,
+  cvVariant: string | undefined,
+): Promise<void> {
+  await assertMayApply(listingId);
+  const cvFile = cvVariant ? await currentCv(cvVariant) : null;
+  await record(listingId, {
+    route: "form",
+    status: "ready",
+    blocked_reason: `${NEEDS_YOU}${reason}`,
+    claims: claims || null,
+    ...(cvFile && { cv_file_id: cvFile.id }),
+  });
+  console.log("Handed to the owner: filled in, waiting for them to submit.");
 }
 
 // The owner's rule: an application never names the owner's time zone, working hours or country, as it costs
@@ -629,6 +662,7 @@ const USAGE = `pnpm apply <command>
   cv <variant>                                  save a CV to a local file and print its path
   sent <listingId> [--claims ..] [--cv ..]      record a submitted application
   blocked <listingId> --reason ..               record a job that could not be applied to
+  needs-you <listingId> --reason .. [--claims ..] [--cv ..]   a form filled in up to a CAPTCHA, left for the owner
   email <listingId> --subject .. --body .. --cv .. [--claims ..]   send the job's email
   save-job --url .. --title .. --company .. [--location ..] --description .. --score N --reasons .. --cv ..
                                                 save a LinkedIn job the bot found
@@ -679,6 +713,8 @@ async function main(): Promise<void> {
       return sent(need(listingId, "a listing id"), values.claims, values.cv);
     case "blocked":
       return blocked(need(listingId, "a listing id"), need(values.reason, "--reason"));
+    case "needs-you":
+      return needsYouCommand(need(listingId, "a listing id"), need(values.reason, "--reason"), values.claims, values.cv);
     case "email":
       return email(
         need(listingId, "a listing id"),
