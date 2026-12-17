@@ -1,6 +1,6 @@
 ---
 name: apply-run
-description: Apply to the jobs the owner marked Apply in Shortlist, in the owner's own Chrome, after the owner pressed Go. Submits forms, sends emails through `pnpm apply email`, records every result.
+description: Apply to the jobs in Shortlist the owner has not applied to yet, in the owner's own Chrome, after the owner pressed Go. Submits forms, sends emails through `pnpm apply email`, records every result.
 ---
 
 # Apply run
@@ -23,7 +23,7 @@ Run every command from the repository root, exactly as `pnpm --dir frontend -s a
 2. Pick the CV: the job's `cv` if given, otherwise the closest of `full_stack`, `ai_engineer` and `ai_full_stack`.
 3. **Route `email`:** write the email (below) and send it with
    `apply email <id> --subject '...' --body '...' --cv <variant> --claims '...'`.
-   The address comes from the job's record; you never choose it. If `email` prints an error, never run it again for that job: record nothing and mention it in the summary.
+   The address comes from the job's record; you never choose it. If it says the owner already sent this job's draft by hand, nothing was sent: go on to the next job. If `email` prints an error, never run it again for that job: record nothing and mention it in the summary.
 4. **Route `form`:** open the job's `url` in a new tab in your group.
    - A Hacker News link is the post itself: find the apply link in it and follow it. If the post only names an email address, `apply blocked <id> --reason 'email only, address not saved'`.
    - **LinkedIn** (source `linkedin`): Easy Apply only while `linkedinLeftToday` is above 0. At 0, skip the job without recording anything, so the next run takes it. An "Apply" button that leads to a company site is a normal form.
@@ -34,6 +34,7 @@ Run every command from the repository root, exactly as `pnpm --dir frontend -s a
    - Close the tab.
 5. When a job cannot be applied to, run `apply blocked <id> --reason '<short reason>'` and go on to the next job. A job is blocked when:
    - it is closed, gone or no longer accepts applications;
+   - the post requires working on-site or hybrid (office days) in a city or country the owner does not live in, or says remote only within a region that leaves the owner out;
    - it needs a login, a new account, a password or a one-time code (LinkedIn is already logged in);
    - a CAPTCHA, "are you human" check or other bot check appears. Never try to get past one;
    - it asks for payment, ID documents or bank details;

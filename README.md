@@ -1,6 +1,6 @@
 # Shortlist
 
-A personal job-search system for one owner. Every night it finds jobs, keeps the ones that fit the owner's profile, ranks them and writes a short note for each. During the day it turns a LinkedIn hiring post shared from the phone into a Gmail draft with the right CV attached, and answers application forms from screenshots. When the owner presses Go, an apply bot on the owner's Mac applies to the jobs marked Apply, in the owner's own browser.
+A personal job-search system for one owner. Every night it finds jobs, keeps the ones that fit the owner's profile, ranks them and writes a short note for each. During the day it turns a LinkedIn hiring post shared from the phone into a Gmail draft with the right CV attached, and answers application forms from screenshots. When the owner presses Go, an apply bot on the owner's Mac applies to the listed jobs not applied to yet, in the owner's own browser.
 
 It is a portfolio project showing workflow design with LLMs, evaluation, cost control and security.
 

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AutoRefresh } from "@/components/ui/auto-refresh";
 import { Button } from "@/components/ui/button";
+import { APPLY_MIN_SCORE } from "@/lib/apply-queue";
 import { cancelApplyRun, requestApplyRun } from "../actions";
 import type { ApplyPanel as ApplyPanelData, ApplyRun } from "../data";
 
@@ -22,7 +23,7 @@ function runLine(run: ApplyRun): string {
   return run.status === "succeeded" ? `Last run finished ${when}.` : `Last run stopped ${when}.`;
 }
 
-/** Go asks the runner on the owner's Mac to apply to every job marked Apply. */
+/** Go asks the runner on the owner's Mac to apply to the jobs not applied to yet. */
 export function ApplyPanel({ panel }: { panel: ApplyPanelData }) {
   const router = useRouter();
   const [error, setError] = useState<string>();
@@ -58,7 +59,8 @@ export function ApplyPanel({ panel }: { panel: ApplyPanelData }) {
         </div>
       </div>
       <p className="text-ink-muted">
-        {panel.waiting === 1 ? "1 job marked Apply is waiting." : `${panel.waiting} jobs marked Apply are waiting.`}
+        {panel.waiting === 1 ? "1 job" : `${panel.waiting} jobs`} not applied to yet, scored {APPLY_MIN_SCORE} or more. The bot marks
+        each one Apply once it has applied.
       </p>
       {panel.lastRun && (
         <div className="flex flex-col gap-1">

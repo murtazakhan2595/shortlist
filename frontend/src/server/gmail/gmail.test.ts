@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { buildEmail, GMAIL_COMPOSE_SCOPE, getGmailAccessToken, GmailScopeError, sendEmail } from "./gmail";
+import { buildEmail, deleteDraft, draftExists, GMAIL_COMPOSE_SCOPE, getGmailAccessToken, GmailScopeError, sendEmail } from "./gmail";
 import type { DraftEmail } from "./schemas";
 
 const savedToken = vi.hoisted(() => ({ value: "refresh-token" as string | null }));
@@ -106,5 +106,22 @@ describe("sendEmail", () => {
     expect(url.toString()).toBe("https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
     const raw = Buffer.from(JSON.parse(String(init.body)).raw, "base64url").toString();
     expect(raw).toContain("To: hr@acme.example\r\n");
+  });
+});
+
+describe("drafts left by the nightly run", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("a draft Gmail no longer has was sent or deleted", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Not found", { status: 404 })));
+    await expect(draftExists("access-token", "draft-1")).resolves.toBe(false);
+
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ id: "draft-1" })));
+    await expect(draftExists("access-token", "draft-1")).resolves.toBe(true);
+  });
+
+  test("deleting a draft that is already gone is fine", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Not found", { status: 404 })));
+    await expect(deleteDraft("access-token", "draft-1")).resolves.toBeUndefined();
   });
 });

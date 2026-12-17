@@ -339,7 +339,7 @@ Stage 2 brings in every job source the owner wants, one sprint each, in this ord
 |---|---|
 | 7 | Hacker News connector: the monthly hiring thread and the jobs feed, ported from career-ops, reusing the email draft path |
 | 8 | Company watchlist on Greenhouse, then Lever and Ashby (D8), with fetchers ported from career-ops and the company list seeded from Feashliaa's job-board lists; answers prepared from published questions (X7) |
-| 9 | Apply bot: the jobs the owner marks Apply are applied to when the owner presses Go, and LinkedIn is searched at a person's pace (below) |
+| 9 | Apply bot: the listed jobs not applied to yet are applied to when the owner presses Go, and LinkedIn is searched at a person's pace (below) |
 | 10 | Wellfound and country portals, through an alerts mailbox reader or the apply bot's search sessions |
 | 11 | RemoteOK and Jobicy connectors: public APIs, with the attribution each one's terms ask for |
 
@@ -405,14 +405,14 @@ Checked before the build (26 October 2026): Greenhouse's Job Board API says its 
 
 ### Sprint 9: Apply bot
 
-**Goal:** the jobs the owner marks Apply are applied to by a bot when the owner presses Go, without the owner filling anything in, and every application is tracked.
+**Goal:** the listed jobs the owner has not applied to yet are applied to by a bot when the owner presses Go, without the owner filling anything in, and every application is tracked.
 
 Why (owner, 17 December 2026): about 130 applications were prepared and almost none were sent, because filling in each form by hand took too long. The bot sends the volume; tracking shows which channel gets replies. Checked on 7 December: direct emails to founders got the replies, apply links mostly did not, so every run sends the emails too.
 
 Owner's decisions (17 December 2026):
 
 - **How it runs.** A launchd job on the owner's Mac checks for a run every minute and starts `claude -p` with Claude in Chrome, which follows the `apply-run` skill in the owner's own Chrome. Claude runs on the owner's subscription, so a run costs no model money. Shortlist is the remote: Go asks for a run; the Mac picks it up. The Mac must be awake with Chrome open.
-- **Approval.** Marking a job Apply is the approval. The first runs only take jobs the owner marked; later, jobs above a score may be applied to without a mark.
+- **Which jobs.** Apply on the Jobs page means the owner already applied, and Skip means never. Go applies to the jobs not marked yet that score 75 or more and have not expired, newest posts first, 25 a run, and marks each one Apply once applied. A job whose nightly email draft is gone from Gmail was sent by hand and is only recorded. Jobs whose post requires office days somewhere the owner is not are skipped.
 - **No fill-in-the-blanks.** The bot answers every question itself and never hands one back. An experience gap never stops a well-matched job: the bot links it to the closest real work, in the owner's voice, and records the claim. It never invents years, employers, projects, degrees, certifications or work authorisation (principle 2).
 - **Time zone.** Applications and emails never mention the owner's time zone or Pakistan hours. Asked directly, the answer is that the owner is flexible and overlaps with the team's hours.
 - **Emails.** A job whose post gives an address gets an email written by the bot and sent by `pnpm apply email`, with the chosen CV.
