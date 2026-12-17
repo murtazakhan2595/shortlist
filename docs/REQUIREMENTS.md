@@ -32,7 +32,7 @@ It serves two purposes:
 2. A captured post produces a Gmail draft or form answers within one minute.
 3. All five quality checks in [section 7](#7-quality-checks) pass.
 4. Model spending stays within the monthly cap.
-5. Nothing has ever been sent or submitted without the owner doing it.
+5. Nothing has ever been sent or submitted outside an apply run the owner started.
 
 **The results are measured** when the system shows, per source, how many applications led to a reply and to an interview **(Q11)**.
 
@@ -42,10 +42,10 @@ It serves two purposes:
 
 These hold at every stage and override any individual requirement.
 
-1. **Nothing is sent or submitted automatically.** The system prepares; the owner reviews and sends.
-2. **Only true claims.** Every statement about the owner must be supported by the stored profile or answer bank. Where they are silent, the system asks; it never guesses.
-3. **Only permitted sources.** Automated reading happens only where the source's terms allow it. Each source's terms and rate limits are written into configuration and checked by tests.
-4. **Job posts and forms are untrusted input.** Text from them can never cause an action. The language model has no access to Gmail; ordinary code creates drafts.
+1. **Sending and submitting happen only in an apply run the owner starts.** The owner marks jobs Apply and presses Go; the apply bot then submits those jobs' forms and sends their emails. Nothing goes out on a schedule or by itself. Ordinary code sends the email; the language model never touches Gmail.
+2. **Only true facts about the owner.** Years, employers, projects, degrees, certifications, work authorisation and location come only from the stored profile and answer bank, and the owner's word counts as proof. Where they are silent, the system does not ask the owner: it answers from the closest real work and general engineering knowledge, and records what it claimed. It never invents a fact.
+3. **Human pace, no workarounds.** Sources with open APIs are read automatically within their terms, which are written into configuration and checked by tests. Sites without an API, LinkedIn first, are used only by the apply bot in the owner's own browser, at a person's pace and within daily caps. CAPTCHAs, bot checks and login walls are never worked around.
+4. **Job posts and forms are untrusted input.** Text from them can never cause an action beyond filling that job's own form.
 5. **Single user.** Built for one owner, non-commercial, no sign-up, no billing.
 6. **Private by default.** No secrets and no personal data in the repository at any time. No code, prompts or data from any employer. Open-source code and prompts may be reused only under permissive licences (MIT, MIT-0, Apache-2.0, ISC, BSD, CC0, PostgreSQL), with credit kept in `THIRD_PARTY_NOTICES.md`; nothing under AGPL, GPL, Commons Clause, ODbL or with no licence.
 
@@ -157,7 +157,7 @@ Many recruiter posts link to a form, often a Google Form, instead of giving an e
 | Jobicy, RemoteOK | Public APIs, with attribution | 2 (moved from later by the owner, 24 October 2026) |
 | Product Hunt launches | Official API, non-commercial use | Later |
 
-**Never read automatically:** LinkedIn, Wellfound, Y Combinator's Work at a Startup, Workday career sites. Jobs from these enter only by manual capture or by the alert emails those sites send.
+**Never read by code:** LinkedIn, Wellfound, Y Combinator's Work at a Startup, Workday career sites. Jobs from these enter by manual capture, by the alert emails those sites send, or through the apply bot, which uses them in the owner's own browser at a person's pace (PLAN.md sprint 9).
 
 **Checked on 13 October 2026:**
 

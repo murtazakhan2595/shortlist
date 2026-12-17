@@ -6,7 +6,7 @@ import { getAdminClient } from "@/server/supabase/admin";
 import type { DraftEmail } from "./schemas";
 
 // Gmail drafts through plain fetch calls; the googleapis package is too large for these few calls.
-// Nothing here can send mail (tests/rules/no-send.test.ts checks it), and the model never reaches this module.
+// The only module that may send mail (tests/rules/no-send.test.ts checks it); the model never reaches it.
 
 export const GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose";
 

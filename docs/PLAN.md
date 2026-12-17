@@ -339,8 +339,9 @@ Stage 2 brings in every job source the owner wants, one sprint each, in this ord
 |---|---|
 | 7 | Hacker News connector: the monthly hiring thread and the jobs feed, ported from career-ops, reusing the email draft path |
 | 8 | Company watchlist on Greenhouse, then Lever and Ashby (D8), with fetchers ported from career-ops and the company list seeded from Feashliaa's job-board lists; answers prepared from published questions (X7) |
-| 9 | Wellfound, LinkedIn job alerts and country portals, through an alerts mailbox reader. Wellfound and LinkedIn are never read automatically (principle 3), so their jobs come from the alert emails they send to saved searches |
-| 10 | RemoteOK and Jobicy connectors: public APIs, with the attribution each one's terms ask for |
+| 9 | Apply bot: the jobs the owner marks Apply are applied to when the owner presses Go, and LinkedIn is searched at a person's pace (below) |
+| 10 | Wellfound and country portals, through an alerts mailbox reader or the apply bot's search sessions |
+| 11 | RemoteOK and Jobicy connectors: public APIs, with the attribution each one's terms ask for |
 
 Each source's terms page is re-read before its connector is built. Product Hunt launches stay for later.
 
@@ -401,6 +402,36 @@ Checked before the build (26 October 2026): Greenhouse's Job Board API says its 
 - **Pages (8.5).** Greenhouse, Lever and Ashby each have a Jobs page tab, a credit and a link back to the job, through the source list. The source tabs wrap onto a second row when their names do not fit, as five do on a phone.
 - **After the build (27–28 October).** On a phone, one "Jobs from" picker replaces the tabs. The scoring call also picks which CV to attach (`scores.cv_variant`), and every job says so. The Jobs page can show an earlier night (the last 14) and only the jobs marked Apply, marked Skip or not marked yet; both choices are kept in the page address. A "Lowest score shown" setting hides unmarked jobs scored under it, and each tab says how many it hid. The list dims while a new choice loads. A captured post's page and a form's page end with the job post as the owner gave it: the screenshots, through links that expire within the hour, and the text, so it can be checked when a company replies. A job applied to from the Jobs page has its own page (`/jobs/<id>`) with its full description, and Home links to it. A board or Himalayas job is dropped when its title limits a remote job to a region ("Remote - Brazil"); country names come from the runtime's list (`Intl.DisplayNames`). Hacker News is left out, as its title often names an office beside "or remote".
 - **First night (26 October).** The board check read 2,495 Greenhouse boards: 120 watched, 1,427 idle, 948 gone. That night's run read 91 Greenhouse jobs from the watched boards and kept 34 (26 eligible, 8 unclear); 38 were dropped as remote only within a region. The run cost $0.02. Lever and Ashby boards are checked after the Greenhouse ones, so the first full pass takes about a week. The first night also showed a job located "Malaysia, Asia" read as open, since "Asia" includes Pakistan; a board location now has to say the job is remote before a place in it counts.
+
+### Sprint 9: Apply bot
+
+**Goal:** the jobs the owner marks Apply are applied to by a bot when the owner presses Go, without the owner filling anything in, and every application is tracked.
+
+Why (owner, 17 December 2026): about 130 applications were prepared and almost none were sent, because filling in each form by hand took too long. The bot sends the volume; tracking shows which channel gets replies. Checked on 7 December: direct emails to founders got the replies, apply links mostly did not, so every run sends the emails too.
+
+Owner's decisions (17 December 2026):
+
+- **How it runs.** Like the social phone agent: a launchd job on the owner's Mac checks for a run every minute and starts `claude -p` with Claude in Chrome, which follows the `apply-run` skill in the owner's own Chrome. Claude runs on the owner's subscription, so a run costs no model money. Shortlist is the remote: Go asks for a run; the Mac picks it up. The Mac must be awake with Chrome open.
+- **Approval.** Marking a job Apply is the approval. The first runs only take jobs the owner marked; later, jobs above a score may be applied to without a mark.
+- **No fill-in-the-blanks.** The bot answers every question itself and never hands one back. An experience gap never stops a well-matched job: the bot links it to the closest real work, in the owner's voice, and records the claim. It never invents years, employers, projects, degrees, certifications or work authorisation (principle 2).
+- **Time zone.** Applications and emails never mention the owner's time zone or Pakistan hours. Asked directly, the answer is that the owner is flexible and overlaps with the team's hours.
+- **Emails.** A job whose post gives an address gets an email written by the bot and sent by `pnpm apply email`, with the chosen CV.
+- **LinkedIn.** Up to 15 Easy Apply applications a day, and three search sessions of about 30 minutes a day, read-only, that save matching jobs to the list.
+
+| ID | Track | Item | Done when |
+|---|---|---|---|
+| 9.1 | A | Rules | Principles 1 to 4, the hard rules and the rule tests say what the bot may do |
+| 9.2 | A | Tracking | An apply run is a `runs` row (kind `apply`, asked for, running, finished); each job the bot applies to has an application with its route, sent time and the claims it made |
+| 9.3 | B | `pnpm apply` | The bot's only way to the database and Gmail: the run's jobs, the owner's material, a CV file, the job's text, marking a job sent or blocked, sending an email, and `tick`, which the runner calls |
+| 9.4 | B | `apply-run` skill | `.claude/skills/apply-run/SKILL.md` says how to apply on each kind of page (Easy Apply, Greenhouse, Lever, Ashby, other sites, email), the rules above, and when to stop |
+| 9.5 | B | Runner | The launchd job runs `pnpm apply tick` every minute; one run at a time; the run's summary is saved |
+| 9.6 | C | Go button | Home shows the jobs waiting, a Go button and the last runs with what each one did |
+| 9.7 | B | Ten real applications | Ten applications across every kind of page, watched by the owner; the skill is fixed where they broke |
+| 9.8 | B | LinkedIn search | Search sessions save matching LinkedIn jobs to the list as source `linkedin` |
+| 9.9 | A | Replies | Replies are matched to applications from Gmail, read-only, and the reply rate is shown per channel |
+| 9.10 | A | Sources back | Himalayas and the company boards read again; Wellfound, RemoteOK and Jobicy added (sprints 10 and 11) |
+
+**Exit check:** 100 applications sent by the bot, each with its claims recorded, and the reply rate per channel shown.
 
 ## 8. Risks
 

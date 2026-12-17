@@ -16,8 +16,8 @@ export default function TermsPage() {
 
       <h2>You stay in control</h2>
       <p>
-        Shortlist prepares drafts and answers. It never sends an email or submits a form: you review each one and
-        decide whether to send it.
+        Shortlist prepares drafts and answers. It sends an email or submits a form only in an apply run you start,
+        and only for the jobs you marked Apply.
       </p>
 
       <h2>Google services</h2>
