@@ -15,6 +15,11 @@ export const NIGHTLY_SOURCES = Object.entries(SOURCES)
   .filter(([, source]) => !source.paused && !source.foundByBot)
   .map(([id, { name, site }]) => ({ id, name, site }));
 
+/** The Jobs page tabs: the nightly sources, then those the apply bot finds. */
+export const JOBS_PAGE_SOURCES = Object.entries(SOURCES)
+  .filter(([, source]) => !source.paused)
+  .map(([id, { name, site, foundByBot }]) => ({ id, name, site, foundByBot: foundByBot === true }));
+
 export function isNightlySource(source: string): boolean {
   return NIGHTLY_SOURCES.some(({ id }) => id === source);
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { OpenFailure } from "@/server/queue/failed-steps";
 import { AutoRefresh } from "@/components/ui/auto-refresh";
 import { formatUsd } from "@/lib/format";
-import { NIGHTLY_SOURCES } from "@/lib/source-names";
+import { JOBS_PAGE_SOURCES, NIGHTLY_SOURCES } from "@/lib/source-names";
 import type { JobsListView, JobView, SourceJobs } from "../data";
 import { JobRow } from "./job-row";
 import { JobsFilters } from "./jobs-filters";
@@ -74,9 +74,9 @@ export function JobsList({
 
       <p className="text-sm text-ink-muted">
         Jobs from{" "}
-        {NIGHTLY_SOURCES.map((source, index) => (
+        {JOBS_PAGE_SOURCES.map((source, index) => (
           <span key={source.site}>
-            {index > 0 && (index === NIGHTLY_SOURCES.length - 1 ? " and " : ", ")}
+            {index > 0 && (index === JOBS_PAGE_SOURCES.length - 1 ? " and " : ", ")}
             <a href={source.site} target="_blank" rel="noreferrer" className="underline">
               {source.name}
             </a>
