@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { botPrompt, linkedinJobId, profileParts, replySearch, timeZoneMention } from "./apply";
+import { botPrompt, earlierMailSearch, linkedinJobId, profileParts, replySearch, timeZoneMention } from "./apply";
 
 vi.mock("@/server/supabase/admin", () => ({ getAdminClient: () => ({}) }));
 
@@ -58,5 +58,13 @@ describe("replySearch", () => {
         { company: 'Bad "} OR {in:anywhere', emailedTo: null },
       ]),
     ).toBe('newer_than:60d -from:me {from:acme.example "Acme" from:max@gmail.com "Kaida" "Bad  OR in:anywhere"}');
+  });
+});
+
+describe("earlierMailSearch", () => {
+  test("finds mail either way with the company's domain or name", () => {
+    expect(earlierMailSearch("Acme", "jobs@acme.example")).toBe('newer_than:1y {from:acme.example to:acme.example "Acme"}');
+    expect(earlierMailSearch("Kaida", "max@gmail.com")).toBe('newer_than:1y {from:max@gmail.com to:max@gmail.com "Kaida"}');
+    expect(earlierMailSearch("Kit", null)).toBe('newer_than:1y {"Kit"}');
   });
 });
