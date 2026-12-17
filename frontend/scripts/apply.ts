@@ -20,11 +20,21 @@ const RUN_TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
 const CV_BUCKET = "cvs";
 const RUNNER_LABEL = "com.shortlist.apply-bot";
 
-// The bot may drive the owner's Chrome and run this command line, nothing else, so a job post can never get it
-// to read .env.local, private/ or any other file. --allowedTools only approves tools, so --tools removes the
-// others, and the deny rule stops the read-only shell commands that are otherwise approved without asking.
-const BOT_BUILT_IN_TOOLS = "Bash,Skill,ToolSearch";
-const BOT_SETTINGS = JSON.stringify({ permissions: { deny: ["Read(//**)"] } });
+// The bot may drive the owner's Chrome and run this command line, so a job post can never get it to read
+// .env.local, private/ or the owner's other files. --allowedTools only approves tools, so --tools removes the
+// others; the deny rules also stop read-only shell commands, which are otherwise approved without asking.
+// Read stays as a tool only because Chrome's upload accepts just files the session may read: the CV folder,
+// kept outside the owner's home folder so it can be the one place allowed.
+const CV_DIR = "/private/tmp/shortlist-apply-cv";
+const BOT_BUILT_IN_TOOLS = "Bash,Read,Skill,ToolSearch";
+const BOT_SETTINGS = JSON.stringify({
+  permissions: {
+    allow: [`Read(/${CV_DIR}/**)`],
+    deny: ["Users", "private/tmp/claude*", "etc", "private/etc", "private/var", "Library", "System", "opt", "Volumes"].map(
+      (folder) => `Read(//${folder}/**)`,
+    ),
+  },
+});
 const BOT_ALLOWED_TOOLS = ["mcp__claude-in-chrome__*", "ToolSearch", "Skill", "Bash(pnpm --dir frontend -s apply:*)"].join(",");
 
 export function botPrompt(runId: string, browserId: string): string {
@@ -71,6 +81,8 @@ async function tick(): Promise<void> {
     [
       "--settings",
       BOT_SETTINGS,
+      "--add-dir",
+      CV_DIR,
       "-p",
       "--chrome",
       "--tools",
@@ -192,10 +204,8 @@ async function currentCv(variant: string): Promise<{ id: string; fileName: strin
 /** Saves the CV where Chrome's file upload can reach it and prints the path. */
 async function cv(variant: string): Promise<void> {
   const file = await currentCv(variant);
-  // Inside the bot's working folder: Chrome's upload refuses files from elsewhere. private/ is git-ignored.
-  const directory = path.join(REPO_ROOT, "private", "apply-cv");
-  mkdirSync(directory, { recursive: true });
-  const filePath = path.join(directory, file.fileName.replace(/[/\\]/g, "-"));
+  mkdirSync(CV_DIR, { recursive: true });
+  const filePath = path.join(CV_DIR, file.fileName.replace(/[/\\]/g, "-"));
   writeFileSync(filePath, file.content);
   console.log(filePath);
 }
