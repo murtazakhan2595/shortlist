@@ -59,8 +59,8 @@ export function ApplyPanel({ panel }: { panel: ApplyPanelData }) {
         </div>
       </div>
       <p className="text-ink-muted">
-        {panel.waiting === 1 ? "1 job" : `${panel.waiting} jobs`} not applied to yet, scored {APPLY_MIN_SCORE} or more. Each run first
-        searches LinkedIn for more, and the bot marks each job Apply once it has applied.
+        {panel.waiting === 1 ? "1 job" : `${panel.waiting} jobs`} not applied to yet, scored {APPLY_MIN_SCORE} or more. Go first
+        searches LinkedIn for more, then takes 25 jobs a run, up to 4 runs. The bot marks each job Apply once it has applied.
       </p>
       {panel.needsYou.length > 0 && (
         <div className="flex flex-col gap-2">
