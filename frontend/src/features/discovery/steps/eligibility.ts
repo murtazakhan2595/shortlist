@@ -44,10 +44,7 @@ export function eligibilityOf(listing: Listing, settings: FilterSettings): Eligi
 function exclusionReason(listing: Listing, settings: FilterSettings): string | null {
   if (isBlockedCompany(listing.company, settings.blockedCompanies)) return BLOCKED_COMPANY_REASON;
   if (isNonTechnical(listing)) return "Not a technical role";
-  if (isAboveSeniorityRange(listing)) return "Above the seniority range (lead, staff, principal or management)";
-
-  const yearsRequired = minimumYearsRequired(listing.description);
-  if (yearsRequired !== null && yearsRequired > MAX_YEARS_REQUIRED) return `Asks for ${yearsRequired}+ years of experience`;
+  if (isAboveSeniorityRange(listing)) return "Above the seniority range (management)";
 
   const pay = monthlyPayUsd(listing);
   if (pay !== null && pay < settings.payFloorUsdMonth) return `Pays about ${Math.round(pay)} USD a month, below the floor`;
@@ -114,32 +111,21 @@ function isNonTechnical(listing: Listing): boolean {
   return onlyNonTechnical && !TECHNICAL_TITLE.test(listing.title);
 }
 
-// --- Seniority and experience: mid-level and senior, up to five years required ---
+// --- Seniority: engineers at any level, not management ---
+// The years a post asks for never drop it: the owner applies to well-matched roles whatever the years.
 
 const LEVELS_ABOVE_RANGE = ["Manager", "Director", "Executive"];
-const TITLE_ABOVE_RANGE = /\b(lead|staff|principal|head of|director|vp|vice president|chief|cto)\b/i;
-const MAX_YEARS_REQUIRED = 5;
+const TITLE_ABOVE_RANGE = /\b(head of|director|vp|vice president|chief|cto)\b/i;
 
 function isAboveSeniorityRange(listing: Listing): boolean {
   const labelledAbove = listing.seniority.length > 0 && listing.seniority.every((level) => LEVELS_ABOVE_RANGE.includes(level));
   return labelledAbove || isTitleAboveRange(listing.title);
 }
 
-/** A title can name several roles ("Staff Engineer, Senior Engineer"): above only when every one is. */
+/** A title can name several roles ("CTO, Senior Engineer"): above only when every one is. */
 export function isTitleAboveRange(title: string): boolean {
   const roles = title.split(/[,;/&]|\band\b/i).filter((role) => role.trim() !== "");
   return roles.length > 0 && roles.every((role) => TITLE_ABOVE_RANGE.test(role));
-}
-
-// "5+ years of experience", "3-5 years of professional backend experience", "7 years' experience". Only a
-// number of years followed by "experience" counts, so "10 years in business" about the company does not.
-const YEARS_OF_EXPERIENCE = /(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*\+?\s*)?years?['’]?\s+(?:of\s+)?(?:[\w./-]+\s+){0,4}?experience/gi;
-
-// Where several are named ("6+ years of backend, 2+ years with React"), the fewest counts, so a listing
-// is dropped only when every requirement is above the range.
-export function minimumYearsRequired(description: string): number | null {
-  const years = [...description.matchAll(YEARS_OF_EXPERIENCE)].map((match) => Number(match[1])).filter((value) => value > 0);
-  return years.length > 0 ? Math.min(...years) : null;
 }
 
 // --- Pay: dropped only when stated below the floor ---
@@ -147,13 +133,17 @@ export function minimumYearsRequired(description: string): number | null {
 // Rough rates: a few percent either way does not matter for a floor. Pay in another currency counts as unstated.
 const USD_PER_UNIT: Record<string, number> = { USD: 1, EUR: 1.1, GBP: 1.3, CAD: 0.73, AUD: 0.66, PKR: 1 / 280 };
 const MONTHS_PER_PERIOD: Record<string, number> = { hour: 1 / 160, month: 1, year: 12 };
+// Boards sometimes hold a placeholder ("1 USD a year") or a price per task: less than this is no
+// salary. Rupee pay can really be this low.
+const LOWEST_REAL_PAY_USD_MONTH = 100;
 
 export function monthlyPayUsd(listing: Listing): number | null {
   const pay = listing.salary_max ?? listing.salary_min;
   const rate = USD_PER_UNIT[listing.salary_currency ?? ""];
   const months = MONTHS_PER_PERIOD[listing.salary_period ?? ""];
   if (!pay || rate === undefined || months === undefined) return null;
-  return (pay * rate) / months;
+  const monthly = (pay * rate) / months;
+  return monthly < LOWEST_REAL_PAY_USD_MONTH && listing.salary_currency !== "PKR" ? null : monthly;
 }
 
 // --- Where candidates may be ---
@@ -180,26 +170,31 @@ function countryReason(listing: Listing, excludedCountries: string[]): string | 
 
 export const REMOTE = /\bremote\b|work from anywhere/i;
 // A "Who wants to be hired?" post put in the hiring thread by mistake ("Location: ... Willing to relocate: ...").
-const JOB_SEEKER_POST = /^location:[\s\S]*\bwilling to relocate:/i;
+const JOB_SEEKER_POST = /^location:[\s\S]*\bwilling to relocate:|^seeking work\b(?!-)/i;
 const NOT_REMOTE = /\b(no|not|non)[\s-]remote\b|\b(on-?site|in[- ]office) only\b/i;
 // A first line naming office work and not remote: "Toronto, ON | HYBRID (3 days/week in office)". A "remote"
 // further down the post is often about something else, such as remote-first tooling.
 const OFFICE_WORK = /\b(hybrid|on-?site|in[- ]office|in[- ]person)\b|\bdays?\s*(?:\/|a|per)\s*week\b/i;
 // Only phrases about where the work can be done: "a global company" says nothing about that.
-// "Work from anywhere in the US" is not open: "from anywhere" counts only when no place follows it.
+// "Work from anywhere in the US" is not open: "from anywhere" and "US or anywhere" count only when no place
+// follows.
 const OPEN_TO_OWNER =
-  /\b(worldwide|anywhere in the world|from anywhere(?!\s+in\b)|remote[\s(,:–—-]*(global|anywhere|international)|global(ly)? remote|any time ?zones?|all time ?zones|pakistan|asia|apac)\b/i;
+  /\b(worldwide|anywhere in the world|from anywhere(?!\s+in\b)|or anywhere(?=\s*(?:[)\],;|.]|$))|remote[\s(,:–—-]*(global|anywhere|international)|global(ly)? remote|any time ?zones?|all time ?zones|pakistan|asia|apac)\b/i;
 // "Remote (Germany)", "REMOTE [Europe / GMT+2]": what the brackets name is where the job is open.
 const REMOTE_WITH_PLACE = /remote\s*[([]\s*([^)\]]{1,60})[)\]]/gi;
+// One part of such a bracket that names only hours ("2h CET overlap", "US time zones", "UTC-8 to UTC+2") or no
+// place ("all remote", "contract"). The owner can work any team's hours, so these limit nothing.
+const HOURS_OR_NO_PLACE =
+  /\boverlap|\btime[ -]?zones?\b|\bhours\b|^(?:all|fully|100%)?\s*remote$|^(?:100%|full[ -]?time|part[ -]?time|contract|async)$|^(?:CES?T|GMT|UTC|[ECMP][SD]?T|hrs?|to|and|or|[\s\d+\-−–±/:h])+$/i;
 const AREA_WORDS = "united states|north america|americas|canada|united kingdom|europe|latin america|latam";
 const REMOTE_IN_AREA_WORDS = new RegExp(
-  `remote\\s*[,:–—-]?\\s*(?:in |within )?(?:the )?(?:${AREA_WORDS})\\b|\\b(?:${AREA_WORDS})[\\s-]*(?:only|based)\\b|\\b(?:${AREA_WORDS}) time ?zones?`,
+  `remote\\s*[,:–—-]?\\s*(?:in |within )?(?:the )?(?:${AREA_WORDS})\\b(?! (?:time[ -]?zones?|hours)\\b)|\\b(?:${AREA_WORDS})[\\s-]*(?:only|based)\\b`,
   "i",
 );
 // Matched with capitals only, so the word "us" in "join us" is never read as the country.
 const AREA_CODES = "US|USA|U\\.S\\.A?\\.?|UK|EU";
 const REMOTE_IN_AREA_CODES = new RegExp(
-  `(?:remote|Remote|REMOTE)\\s*[,:–—-]?\\s*(?:in |within )?(?:the )?(?:${AREA_CODES})(?!\\w)|(?<!\\w)(?:${AREA_CODES})[\\s-]*(?:only|Only|ONLY|based|Based|remote|Remote|REMOTE)\\b`,
+  `(?:remote|Remote|REMOTE)\\s*[,:–—-]?\\s*(?:in |within )?(?:the )?(?:${AREA_CODES})(?!\\w| (?:[Tt]ime[ -]?[Zz]ones?|TIME[ -]?ZONES?|[Hh]ours|HOURS)\\b)|(?<!\\w)(?:${AREA_CODES})[\\s-]*(?:only|Only|ONLY|based|Based|remote|Remote|REMOTE)\\b`,
 );
 
 // An H-1B transfer is not sponsorship: only someone who already has the visa can use it.
@@ -215,7 +210,9 @@ export function offersVisa(text: string): boolean {
 function remoteScope(text: string): "open" | "limited" | "unsaid" {
   if (OPEN_TO_OWNER.test(text)) return "open";
   // A preference ("CET ±3 preferred") is not a limit.
-  const places = [...text.matchAll(REMOTE_WITH_PLACE)].map((match) => match[1]).filter((place) => !/prefer/i.test(place));
+  const places = [...text.matchAll(REMOTE_WITH_PLACE)]
+    .map((match) => match[1].trim())
+    .filter((place) => !/prefer/i.test(place) && !place.split(/[,;]/).every((part) => HOURS_OR_NO_PLACE.test(part.trim())));
   if (places.length > 0) return "limited";
   if (REMOTE_IN_AREA_WORDS.test(text) || REMOTE_IN_AREA_CODES.test(text)) return "limited";
   return "unsaid";

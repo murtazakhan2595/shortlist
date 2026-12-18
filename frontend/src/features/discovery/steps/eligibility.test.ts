@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Listing } from "../schemas";
-import { eligibilityOf, isOpenRemoteLocation, minimumYearsRequired, monthlyPayUsd, titleLimitsRemote } from "./eligibility";
+import { eligibilityOf, isOpenRemoteLocation, monthlyPayUsd, titleLimitsRemote } from "./eligibility";
 
 const SETTINGS = { payFloorUsdMonth: 3000, excludedCountries: ["India"], blockedCompanies: ["micro1", "KDCI"] };
 
@@ -42,12 +42,12 @@ describe("drops what clearly does not fit", () => {
     [{ company: "kdci." }, "A company you blocked"],
     [{ company: "Micro1" }, "A company you blocked"],
     [{ title: "Account Manager", categories: ["Sales", "Customer Service"] }, "Not a technical role"],
-    [{ title: "Lead Software Engineer" }, "Above the seniority range"],
-    [{ title: "Staff Engineer" }, "Above the seniority range"],
+    [{ title: "Director of Engineering" }, "Above the seniority range"],
+    [{ title: "Founding CTO" }, "Above the seniority range"],
     [{ title: "Engineering Manager", seniority: ["Manager"] }, "Above the seniority range"],
-    [{ description: "You have 7+ years of professional software experience." }, "Asks for 7+ years"],
     [{ salary_max: 1500, salary_currency: "USD", salary_period: "month" }, "below the floor"],
     [{ salary_max: 10, salary_currency: "USD", salary_period: "hour" }, "below the floor"],
+    [{ salary_max: 25_000, salary_currency: "PKR", salary_period: "month" }, "below the floor"],
     [{ description: "An active Secret security clearance is required." }, "security clearance or citizenship"],
     [{ description: "You must be a U.S. citizen." }, "security clearance or citizenship"],
     [{ countries: ["India"] }, "Open only to India"],
@@ -66,9 +66,10 @@ describe("keeps a listing when in doubt", () => {
     ["an AI role filed under Product", { title: "AI Product Engineer", categories: ["Product"] }],
     ["no category at all", { title: "Specialist", categories: [] }],
     ["a mix of categories with one technical", { title: "Growth Hacker", categories: ["Marketing", "Developer"] }],
-    ["five years asked", { description: "5+ years of experience with React." }],
-    ["one requirement in range among several", { description: "6+ years of backend experience and 2+ years of React experience." }],
-    ["the company's age, not the job's", { description: "We have been in business for 10 years in Lahore." }],
+    ["more years than the owner has", { description: "You have 10+ years of professional software experience." }],
+    ["a lead engineer", { title: "Lead Software Engineer" }],
+    ["a staff or principal engineer", { title: "Staff / Principal Engineer" }],
+    ["a placeholder instead of pay", { salary_max: 1, salary_currency: "USD", salary_period: "year" }],
     ["pay at the floor", { salary_max: 3000, salary_currency: "USD", salary_period: "month" }],
     ["pay in an unknown currency", { salary_max: 100_000, salary_currency: "INR", salary_period: "month" }],
     ["open to India and Pakistan", { countries: ["India", "Pakistan"] }],
@@ -101,13 +102,6 @@ test("an excluded country with brackets or dots in its name is matched as writte
   expect(eligibilityOf({ ...LISTING, description: "Located in St. Kitts [and Nevis." }, settings).eligibility).toBe("excluded");
 });
 
-test("reads the years of experience asked for", () => {
-  expect(minimumYearsRequired("3-5 years of experience")).toBe(3);
-  expect(minimumYearsRequired("7 years' experience in Python")).toBe(7);
-  expect(minimumYearsRequired("10+ years of hands-on backend engineering experience")).toBe(10);
-  expect(minimumYearsRequired("Founded 12 years ago")).toBeNull();
-});
-
 test("converts stated pay to US dollars a month", () => {
   expect(monthlyPayUsd({ ...LISTING, salary_min: 60_000, salary_max: 72_000, salary_currency: "USD", salary_period: "year" })).toBe(6000);
   expect(monthlyPayUsd({ ...LISTING, salary_max: 20, salary_currency: "USD", salary_period: "hour" })).toBe(3200);
@@ -117,8 +111,8 @@ test("converts stated pay to US dollars a month", () => {
 });
 
 test("a title naming several roles is dropped only when every one is above the range", () => {
-  expect(decide({ title: "Staff Engineer, Senior Engineer" }).eligibility).toBe("eligible");
-  expect(decide({ title: "Staff and Principal Engineers" }).eligibility_reason).toMatch("Above the seniority range");
+  expect(decide({ title: "CTO, Senior Engineer" }).eligibility).toBe("eligible");
+  expect(decide({ title: "CTO and VP of Engineering" }).eligibility_reason).toMatch("Above the seniority range");
 });
 
 describe("a Hacker News post: kept when it can be done from Pakistan", () => {
@@ -147,7 +141,13 @@ describe("a Hacker News post: kept when it can be done from Pakistan", () => {
     // A "remote" in the body does not undo an office in the first line.
     ["SalesJack | Engineer | Toronto, ON | HYBRID (3 days/week in office)\n\nWe are a remote-friendly team.", "On-site or hybrid, with no visa sponsorship"],
     ["Acme | Engineer | London | 2 days a week in the office\n\nRemote days the rest of the week.", "On-site or hybrid, with no visa sponsorship"],
-    ["Acme | Engineer | REMOTE (US Timezones)", "Remote only within a region that leaves out Pakistan"],
+    ...[
+      "REMOTE (US only, EST hours)",
+      "REMOTE (Germany, CET timezone)",
+      "REMOTE (US, overlap with EST)",
+      "REMOTE (NY or anywhere within the US)",
+      "NYC or anywhere US | Remote (US)",
+    ].map((place) => [`Acme | Engineer | ${place}`, "Remote only within a region that leaves out Pakistan"]),
     ["Acme | Engineer | Remote (Germany)", "Remote only within a region that leaves out Pakistan"],
     ["Acme | Engineer | REMOTE [Europe / GMT+2]", "Remote only within a region that leaves out Pakistan"],
     ["Acme | Engineer | Remote US or Ontario, Canada", "Remote only within a region that leaves out Pakistan"],
@@ -158,9 +158,15 @@ describe("a Hacker News post: kept when it can be done from Pakistan", () => {
     ["Acme | Engineer | Remote (US)\n\nWe are not able to sponsor visas.", "Remote only within a region that leaves out Pakistan"],
     ["Acme | Engineer | REMOTE (US/Canada)\n\nVisa: H-1B transfers supported; no new visa sponsorship", "Remote only within a region that leaves out Pakistan"],
     // Someone's own "who wants to be hired" post, put in the hiring thread.
+    ["SEEKING WORK | Remote (CET / UTC+1) | Async-first", "Someone looking for work, not a job"],
     ["Location: Bangalore\n\nRemote: Yes\n\nWilling to relocate: No\n\nEmail: me@example.com", "Someone looking for work, not a job"],
   ])("excluded: %s", (description, reason) => {
     expect(decidePost(description)).toEqual({ eligibility: "excluded", eligibility_reason: reason });
+  });
+
+  test("the US or anywhere is open", () => {
+    expect(decidePost("Acme | Engineer | REMOTE (US or anywhere)").eligibility).toBe("eligible");
+    expect(decidePost("Acme | Engineer | Remote (US or anywhere in Europe)").eligibility).toBe("excluded");
   });
 
   test("a first line offering remote or hybrid is kept", () => {
@@ -172,6 +178,18 @@ describe("a Hacker News post: kept when it can be done from Pakistan", () => {
     "Acme | Engineer | NYC or Remote",
     // A preference is not a limit.
     "Acme | Engineer | REMOTE (CET ±3 preferred)",
+    // Hours are not a place.
+    "Acme | Engineer | REMOTE (US Timezones)",
+    "Acme | Engineer | REMOTE (2h CET overlap)",
+    "Acme | Engineer | REMOTE (6+ hours overlap with CET)",
+    "Acme | Engineer | REMOTE (AMER or EMEA time zones)",
+    "Acme | Engineer | REMOTE (CET ±2h)",
+    "Acme | Engineer | REMOTE (EST hours)",
+    "Acme | Engineer | REMOTE (UTC-8 to UTC+2)",
+    "Acme | Engineer | REMOTE (PST/MST/CST/EST)",
+    "Acme | Engineer | REMOTE (contract)",
+    "Acme | Engineer | Remote US TIMEZONES",
+    "Acme | Engineer | REMOTE (all remote)",
     // "us" the word is not the country.
     "Acme | Engineer | Remote\n\nJoin us remote-first folks.",
   ])("unclear: %s", (description) => {

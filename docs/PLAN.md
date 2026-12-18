@@ -385,7 +385,7 @@ Checked before the build (26 October 2026): Greenhouse's Job Board API says its 
 
 | ID | Track | Item | Done when |
 |---|---|---|---|
-| 8.1 | A | Company watchlist | Every night the boards on Feashliaa's lists are added, and up to 2,500 due boards are read, titles only, with no model call: a board with a remote developer job open to Pakistan is watched, one with none is idle and read again after 30 days, one that no longer exists is gone. A board linked from a kept post is added, or checked again that night (D8) |
+| 8.1 | A | Company watchlist | Every night the boards on Feashliaa's lists are added, and up to 2,500 due boards are read, titles only, with no model call: a board with a remote developer job open to Pakistan is watched, one with none is idle and read again after 7 days, one that no longer exists is gone. A board linked from a kept post is added, or checked again that night (D8) |
 | 8.2 | A | Greenhouse reader | Each night's run reads the watched Greenhouse boards and fetches the full post only for new jobs whose title passes; they are converted to the common format and filtered strictly on location; a watched board with no such job for 30 days goes back to idle |
 | 8.3 | A | Lever and Ashby readers | The same for Lever and Ashby boards, with Ashby's pay read from its posting |
 | 8.4 | C | Answers from published questions | A Greenhouse job has a "Draft answers" button that reads its questions from the API and prepares the answers as a form does, with no screenshots; nothing is written until the owner asks (X7) |

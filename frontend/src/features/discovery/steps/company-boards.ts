@@ -23,7 +23,7 @@ import {
 
 // Company job boards, kept by code with no model call. Every night load_board_lists adds new boards from
 // Feashliaa's lists, then check_boards reads the boards that are due, titles only, and marks each one watched
-// (a remote developer job open to the owner's country), idle (none, so read again in a month) or gone.
+// (a remote developer job open to the owner's country), idle (none, so read again in a week) or gone.
 // The nightly run then reads the watched boards for new jobs (readWatchedBoards).
 
 export const BOARD_PROVIDERS = ["greenhouse", "lever", "ashby"] as const;
@@ -84,7 +84,8 @@ const BOARDS_PER_STEP = 100;
 const CONCURRENT_REQUESTS = 10;
 // The first pass over all 16,000 boards takes about a week.
 const MAX_CHECKS_PER_NIGHT = 2_500;
-const IDLE_RECHECK_DAYS = 30;
+// About 1,200 boards a night, well inside the nightly limit, so a new job is found within a week.
+const IDLE_RECHECK_DAYS = 7;
 // A watched board with no such job for this long goes back to idle.
 const WATCH_WITHOUT_MATCH_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;

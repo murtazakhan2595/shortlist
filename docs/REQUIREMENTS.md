@@ -203,7 +203,7 @@ No questions are open. All were decided on 13 October 2026.
 | # | Question | Decision |
 |---|---|---|
 | Q1 | What the daily target counts | Only jobs the system finds. Captured posts are unlimited. |
-| Q2 | Seniority range | Mid-level and senior, up to five years required. Lead, staff and principal roles are dropped. |
+| Q2 | Seniority range | Engineers at any level, whatever the years required. Management roles (head of, director, VP, CTO) are dropped. |
 | Q3 | Pay below the floor | A listing that states pay below the owner's pay floor (a setting, in USD a month) is dropped. A listing that states no pay is kept. |
 | Q4 | Listings that do not say whether contractors or visa sponsorship are possible | Kept. Only listings that clearly exclude the owner are dropped. Pay at or above the floor is what matters. |
 | Q5 | What stage 1 prepares for job-board listings, which have an apply link and no email | Nothing written: the score, its reasons and the link (owner, 25 October 2026; earlier, the chosen CV and a short tailored note). Form answers on demand, from screenshots. |
