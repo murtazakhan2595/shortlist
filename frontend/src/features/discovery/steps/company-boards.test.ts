@@ -50,10 +50,10 @@ describe("a board is watched when it has a remote developer job open to Pakistan
     });
   });
 
-  test("idle, and read again in a month, when its remote jobs are limited to a region", async () => {
+  test("idle, and read again in a week, when its remote jobs are limited to a region", async () => {
     readBoard.mockResolvedValue([job("Software Engineer", "Remote - United States"), job("Engineer", "London")]);
 
-    expect(await checkBoard(BOARD, NOW)).toMatchObject({ status: "idle", next_check_at: "2026-11-25T20:00:00.000Z" });
+    expect(await checkBoard(BOARD, NOW)).toMatchObject({ status: "idle", next_check_at: "2026-11-02T20:00:00.000Z" });
   });
 
   test("gone when the board no longer exists", async () => {
@@ -91,14 +91,14 @@ describe("a watched board read at night with no such job", () => {
   test("goes back to idle after 30 days", () => {
     expect(boardAfterRead({ ...watched, matched_at: "2026-09-20T20:00:00Z" }, [], NOW)).toMatchObject({
       status: "idle",
-      next_check_at: "2026-11-25T20:00:00.000Z",
+      next_check_at: "2026-11-02T20:00:00.000Z",
     });
   });
 });
 
 test("a watchable job is a developer role, below lead, remote and open to Pakistan", () => {
   expect(isWatchable({ title: "Full Stack Developer", location: "Remote" })).toBe(true);
-  expect(isWatchable({ title: "Staff Engineer", location: "Remote" })).toBe(false);
+  expect(isWatchable({ title: "Director of Engineering", location: "Remote" })).toBe(false);
   expect(isWatchable({ title: "Account Executive", location: "Remote" })).toBe(false);
   expect(isWatchable({ title: "Frontend Engineer", location: "Remote - Canada" })).toBe(false);
 });
