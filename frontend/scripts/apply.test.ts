@@ -1,15 +1,58 @@
 import { describe, expect, test, vi } from "vitest";
-import { botPrompt, earlierMailSearch, profileParts, replySearch, signedInJob, timeZoneMention } from "./apply";
+import { spawn } from "node:child_process";
+import {
+  botPrompt,
+  botResult,
+  earlierMailSearch,
+  profileParts,
+  replySearch,
+  shouldContinue,
+  signedInJob,
+  timeZoneMention,
+} from "./apply";
 
 vi.mock("@/server/supabase/admin", () => ({ getAdminClient: () => ({}) }));
 
 describe("botPrompt", () => {
   test("starts the skill, names the run and the owner's chosen browser", () => {
-    const prompt = botPrompt("run-1", "device-1");
+    const prompt = botPrompt("run-1", "device-1", false);
 
     expect(prompt.startsWith("/apply-run")).toBe(true);
     expect(prompt).toContain("run-1");
     expect(prompt).toContain("deviceId device-1");
+    expect(prompt).not.toContain("skip the search");
+  });
+
+  test("a run that continues the last one skips the search", () => {
+    expect(botPrompt("run-2", "device-1", true)).toContain("skip the search");
+  });
+});
+
+describe("shouldContinue", () => {
+  test.each([
+    ["no job waits", ["a"], [], false],
+    ["the run got through a job and others wait", ["a", "b"], ["b"], true],
+    ["the run got through none of them", ["a", "b"], ["a", "b"], false],
+    ["it only added jobs", ["a"], ["a", "b"], false],
+    ["nothing waited before and it found more than it could take", [], ["a"], true],
+  ])("%s", (_, before, after, expected) => {
+    expect(shouldContinue(before, after)).toBe(expected);
+  });
+});
+
+describe("botResult", () => {
+  const run = (script: string) => botResult(spawn(process.execPath, ["-e", script]));
+
+  test("the printed text when the bot ends well", async () => {
+    expect(await run("console.log('sent 3')")).toEqual({ succeeded: true, output: "sent 3" });
+  });
+
+  test("the errors when it fails without printing", async () => {
+    expect(await run("console.error('no login'); process.exit(1)")).toEqual({ succeeded: false, output: "no login" });
+  });
+
+  test("a program that cannot be started", async () => {
+    expect((await botResult(spawn("no-such-program"))).succeeded).toBe(false);
   });
 });
 

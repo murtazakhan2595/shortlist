@@ -1,7 +1,7 @@
 // The apply bot's only way to the database and Gmail. The runner on the owner's Mac calls `tick`;
 // the bot (Claude following .claude/skills/apply-run) calls the rest. Run from frontend/: pnpm apply <command>.
 
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -26,6 +26,8 @@ const FRONTEND_DIR = fileURLToPath(new URL("..", import.meta.url));
 const REPO_ROOT = path.dirname(FRONTEND_DIR);
 
 const JOBS_PER_RUN = 25;
+// One Go keeps starting runs while jobs wait, up to this many, so a fault can never loop all night.
+const RUNS_PER_GO = 4;
 // Rough, as in the nightly filter: a floor does not need the day's rate.
 const PKR_PER_USD = 280;
 const RUN_TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
@@ -49,12 +51,13 @@ const BOT_SETTINGS = JSON.stringify({
 });
 const BOT_ALLOWED_TOOLS = ["mcp__claude-in-chrome__*", "ToolSearch", "Skill", "Bash(pnpm --dir frontend -s apply:*)"].join(",");
 
-export function botPrompt(runId: string, browserId: string): string {
+export function botPrompt(runId: string, browserId: string, continues: boolean): string {
   return [
     `/apply-run`,
     `The owner pressed Go for apply run ${runId}. They approve submitting the application forms and sending the emails`,
     `for the jobs that \`pnpm --dir frontend -s apply jobs\` lists, within the rules of the apply-run skill.`,
     `Their browser is chosen: call select_browser with deviceId ${browserId} before any other browser action.`,
+    ...(continues ? ["This run continues the last one: skip the search for jobs and go straight to the waiting jobs."] : []),
   ].join(" ");
 }
 
@@ -87,8 +90,44 @@ async function tick(): Promise<void> {
   const browserId = process.env.APPLY_BROWSER_ID;
   if (!browserId) return endRun(run.id, "failed", "APPLY_BROWSER_ID is not set in frontend/.env.local.");
 
-  console.log(`${new Date().toISOString()} apply run ${run.id} started`);
-  const bot = spawnSync(
+  let runId: string | null = run.id;
+  // The run is already claimed, so a failure here must not leave it marked running with no bot.
+  let before = await waitingIds().catch((): string[] => []);
+  for (let count = 1; runId; count++) {
+    const succeeded = await runBot(runId, browserId, count > 1);
+    if (!succeeded || count === RUNS_PER_GO) return;
+    const after = await waitingIds();
+    runId = shouldContinue(before, after) ? await startNextRun() : null;
+    before = after;
+  }
+}
+
+async function waitingIds(): Promise<string[]> {
+  const { listings } = await loadWaiting();
+  return waitingJobs(listings, Number.POSITIVE_INFINITY).map((waiting) => waiting.id);
+}
+
+/**
+ * Jobs still wait, and the last run got through some of those that waited before it. Jobs a run passes over
+ * without recording, such as those behind a sign-in page, would otherwise start run after run.
+ */
+export function shouldContinue(before: string[], after: string[]): boolean {
+  return after.length > 0 && (before.length === 0 || before.some((id) => !after.includes(id)));
+}
+
+/** Null when the owner pressed Go meanwhile: the next tick picks that run up. */
+async function startNextRun(): Promise<string | null> {
+  const { data, error } = await db.from("runs").insert({ kind: "apply", status: "running" }).select("id").single();
+  if (error?.code === "23505") return null;
+  if (error) throw new Error(`Could not start the next run: ${error.message}`);
+  return data.id;
+}
+
+async function runBot(runId: string, browserId: string, continues: boolean): Promise<boolean> {
+  console.log(`${new Date().toISOString()} apply run ${runId} started`);
+  // Not spawnSync: it would freeze this process for the whole run, and the database connection kept open
+  // from before would be dead by the time the run ends ("fetch failed").
+  const bot = spawn(
     "claude",
     [
       "--settings",
@@ -102,19 +141,27 @@ async function tick(): Promise<void> {
       "--allowedTools",
       BOT_ALLOWED_TOOLS,
       "--",
-      botPrompt(run.id, browserId),
+      botPrompt(runId, browserId, continues),
     ],
-    {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      timeout: RUN_TIME_LIMIT_MS,
-      maxBuffer: 64 * 1024 * 1024,
-    },
+    { cwd: REPO_ROOT, stdio: ["ignore", "pipe", "pipe"], timeout: RUN_TIME_LIMIT_MS },
   );
-  const output = (bot.stdout || bot.stderr || bot.error?.message || "").trim();
+  const { succeeded, output } = await botResult(bot);
   console.log(output);
   // The bot ends its own run with `finish`; this only catches a bot that stopped first.
-  await endRun(run.id, bot.status === 0 ? "succeeded" : "failed", output.slice(-2000) || "The bot printed nothing.");
+  await endRun(runId, succeeded ? "succeeded" : "failed", output.slice(-2000) || "The bot printed nothing.");
+  return succeeded;
+}
+
+/** Waits for the process to end. What it printed, or its errors when it printed nothing. */
+export function botResult(bot: ChildProcess): Promise<{ succeeded: boolean; output: string }> {
+  return new Promise((resolve) => {
+    let printed = "";
+    let errors = "";
+    bot.stdout?.setEncoding("utf8").on("data", (text: string) => (printed += text));
+    bot.stderr?.setEncoding("utf8").on("data", (text: string) => (errors += text));
+    bot.on("error", (error) => resolve({ succeeded: false, output: error.message }));
+    bot.on("close", (code) => resolve({ succeeded: code === 0, output: (printed || errors).trim() }));
+  });
 }
 
 async function endRun(runId: string, status: "succeeded" | "failed", summary: string): Promise<void> {
@@ -126,7 +173,8 @@ async function endRun(runId: string, status: "succeeded" | "failed", summary: st
   if (error) throw new Error(`Could not end run ${runId}: ${error.message}`);
 }
 
-async function jobs(): Promise<void> {
+/** The waiting jobs the bot can apply to now, and how many applications each signed-in site still takes. */
+async function loadWaiting() {
   const { data, error } = await selectWaitingListings(db, new Date());
   if (error) throw new Error(`Could not load the waiting jobs: ${error.message}`);
 
@@ -148,6 +196,12 @@ async function jobs(): Promise<void> {
     }),
   );
 
+  // A site at its cap would only be skipped, so its jobs give way to others until it has room.
+  return { leftToday, listings: data.filter((listing) => leftToday[listing.source] !== 0) };
+}
+
+async function jobs(): Promise<void> {
+  const { leftToday, listings } = await loadWaiting();
   const handedOff = await selectHandedOffListings(db);
   if (handedOff.error) throw new Error(`Could not load the jobs handed to the owner: ${handedOff.error.message}`);
   const settings = await db.from("settings").select("pay_floor_usd_month").single();
@@ -158,11 +212,7 @@ async function jobs(): Promise<void> {
     payFloor: { usdPerMonth: settings.data.pay_floor_usd_month, pkrPerMonth: settings.data.pay_floor_usd_month * PKR_PER_USD },
     leftToday,
     needsYou: handedOffJobs(handedOff.data),
-    // A site at its cap would only be skipped, so its jobs give way to others until it has room.
-    jobs: waitingJobs(
-      data.filter((listing) => leftToday[listing.source] !== 0),
-      JOBS_PER_RUN,
-    ),
+    jobs: waitingJobs(listings, JOBS_PER_RUN),
   };
   console.log(JSON.stringify(list, null, 2));
 }

@@ -20,6 +20,8 @@ Run every command from the repository root, exactly as `pnpm --dir frontend -s a
 
 ## Search for jobs first
 
+When the prompt says this run continues the last one, skip this section and go to the jobs.
+
 Before applying, spend one search session of about 30 minutes, at a person's pace, on the sites where the owner is signed in: LinkedIn Jobs (about half the time), Wellfound and Work at a Startup. If a site shows a sign-in page, skip that site and name it in the summary.
 
 1. Search from the profile's strongest roles and stacks, in short, broad words ("software engineer", "AI engineer", "full stack", "Node.js", "Python", "React"): long ones find little.
