@@ -291,6 +291,8 @@ describe("a board job whose location says Remote but whose post limits who may a
     "We confirm that you are authorized to work in the U.S. only after a job offer is accepted.",
     "For positions located in the United States, applicants must be authorized to work in the United States.",
     "Work from anywhere in the world.",
+    "You're legally authorized to work in the US or your country of residence.",
+    "If you're legally authorized to work in the United States, tell us.",
   ])("kept: %s", (description) => {
     expect(decidePost(description).eligibility).not.toBe("excluded");
   });
@@ -310,22 +312,31 @@ describe("a post that hires only US citizens and residents", () => {
     "Accordingly, this role is restricted to individuals who qualify as “U.S. persons,” defined by federal law as U.S. citizens.",
     "We can only hire permanent US residents at this time.",
     "Due to ITAR, you must be a U.S. person.",
+    "All applicants must be U.S. persons.",
+    "Only US persons may apply.",
   ])("dropped: %s", (description) => {
     expect(decide({ source: "ashby", location: "Remote", description }).eligibility_reason).toBe("Open only to US citizens and residents");
   });
 
-  test.each(["Our clients include US persons living abroad.", "We only hire people who care.", "Support from US residents and beyond."])(
-    "kept: %s",
-    (description) => {
-      expect(decide({ description }).eligibility).not.toBe("excluded");
-    },
-  );
+  test.each([
+    "Access to some data is limited to U.S. persons.",
+    "Certain projects are restricted to U.S. persons, but this role is not.",
+    "This role is not restricted to U.S. persons.",
+    "Our clients include US persons living abroad.",
+    "We only hire people who care.",
+  ])("kept: %s", (description) => {
+    expect(decide({ description }).eligibility).not.toBe("excluded");
+  });
 });
 
 describe("a Himalayas job marked Worldwide whose post hires in one region", () => {
   // Wording from real posts.
   test.each([
     "Location:LATAM 100% Remote",
+    "Job Location: LATAM",
+    "Location: 100% Remote (LATAM)",
+    "Location: LATAM (US Eastern Time Zone required)",
+    "We are looking for engineers based in Latin America.",
     "We’re looking to hire a Senior Frontend Engineer located within Africa to join our fast-growing, fully remote team.",
     "We need an English-fluent PART-TIME Junior Frontend Developer, based in Latin America, available to work remotely.",
   ])("dropped: %s", (description) => {
@@ -334,6 +345,14 @@ describe("a Himalayas job marked Worldwide whose post hires in one region", () =
 
   test.each([
     "We are a payments company based in Africa.",
+    "We're hiring an engineer to join a remote-first company based in Europe.",
+    "We are looking for a Senior Engineer to join our client, a fintech based in Europe.",
+    "Location: Europe timezone overlap, remote",
+    "Location: EMEA time zones",
+    "Location: Europe preferred but open to all countries",
+    "Location: Europe / Remote (any country)",
+    "Location: Europe, North America, South America, Africa, Oceania",
+    "Location: Europe. We offer visa sponsorship.",
     "Join our close-knit LATAM remote team.",
     "Location: Europe, Asia or Africa",
     "Location: LATAM or anywhere.",

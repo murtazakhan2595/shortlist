@@ -158,7 +158,7 @@ const CLEARANCE_OR_CITIZENSHIP =
   /security clearance|clearance (is )?required|active (secret|top secret|ts\/sci)|must be an? (u\.?s\.?|us|united states|eu|uk|canadian|australian) citizen|(u\.?s\.?|us) citizens? only|citizenship (is )?required/i;
 // "Restricted to individuals who qualify as “U.S. persons,”": citizens, green card holders and refugees only.
 const US_PERSONS_ONLY =
-  /\b(?:restricted|limited|open only|only open) to [^.\n]{0,60}(?:u\.s\.|\bus) persons\b|\bmust (?:be|qualify as) an? ["“]?(?:u\.s\.|us) person\b|\bonly hire (?:permanent )?(?:u\.s\.|us) (?:permanent )?residents\b/i;
+  /\b(?:role|position|job|opening|opportunity|employment) is (?:restricted|limited|open only|only open) to [^.\n]{0,60}\bu\.?s\.? persons\b|\b(?:you|applicants|candidates) must (?:be|qualify as) (?:an? )?["“]?u\.?s\.? persons?\b|\bonly u\.?s\.? persons (?:may|can) apply\b|\bonly hire (?:permanent )?u\.?s\.? (?:permanent )?residents\b/i;
 
 function countryReason(listing: Listing, excludedCountries: string[]): string | null {
   const openOnlyToExcluded =
@@ -266,7 +266,7 @@ const LIMIT_PLACE =
 const US = `(?:the )?(?:US|USA|U\\.S\\.A?\\.?|United States)(?![A-Za-z])(?!\\s*(?:,|/|&|or|and)\\s*${LIMIT_PLACE})`;
 const POST_LIMITS = [
   new RegExp(`\\bmust (?:currently )?(?:reside|live|be located|be based) (?:in|within) ${LIMIT_PLACE}`, "i"),
-  new RegExp(`\\b(?:(?:be|only hiring those)(?: currently| legally)?|you(?:['’]| a)re legally) authori[sz]ed to work (?:in|for any employer in) ${LIMIT_PLACE}`, "i"),
+  new RegExp(`\\b(?:(?:be|only hiring those)(?: currently| legally)?|(?<!\\bif )you(?:['’]| a)re legally) authori[sz]ed to work (?:in|for any employer in) ${LIMIT_PLACE}(?! or (?:in )?(?:your|the) country)`, "i"),
   new RegExp(`\\bremote\\W{0,3}${LIMIT_PLACE}[\\s-]*only\\b`, "i"),
   new RegExp(`\\b(?:open|available) (?:only )?to (?:candidates|applicants|residents)(?: (?:based|located|residing))? in ${LIMIT_PLACE}`, "i"),
   new RegExp(`\\b(?:anywhere in|remote (?:with)?in) ${US}`, "i"),
@@ -283,15 +283,24 @@ function postLimitsRemote(description: string): boolean {
 }
 
 // The post says where the person hired must be: "Location: LATAM 100% Remote", "hire a Senior Frontend Engineer
-// located within Africa". A company's own address ("we are based in Africa") does not match.
+// located within Africa". The role comes right before the place, so the address of the company ("join a startup
+// based in Europe") does not match, and neither does a preference or a region that only names hours.
 const HIRING_REGION = "(?:the )?(?:LATAM|Latin America|South America|Africa|EMEA|Europe)(?![A-Za-z])";
+const ROLE = "(?:engineer|developer|lead|manager|architect|analyst|designer|programmer|consultant|specialist|scientist)s?";
 const HIRES_IN_REGION = [
-  new RegExp(`^\\W*location\\W{1,5}(?:remote\\W{1,4})?${HIRING_REGION}`, "im"),
-  new RegExp(`\\b(?:hire|hiring|looking for|need|seeking) an? [^.\\n]{0,90}\\b(?:located|based) (?:with)?in ${HIRING_REGION}`, "i"),
+  new RegExp(
+    `^\\W*(?:job )?location\\W{1,5}(?:(?:100% |fully )?remote\\W{1,4})?${HIRING_REGION}` +
+      "(?!\\W{0,3}(?:time|hours|overlap))(?!.*(?:prefer|any countr|all countr|open to|oceania|or remote|/ ?remote))",
+    "im",
+  ),
+  new RegExp(
+    `\\b(?:hire|hiring|looking for|need|seeking) [^.\\n]{0,90}\\b${ROLE}(?: \\([^)\\n]*\\))?,? (?:located|based) (?:with)?in ${HIRING_REGION}`,
+    "i",
+  ),
 ];
 
 function hiresInOneRegion(description: string): boolean {
-  return !OPEN_TO_OWNER.test(description) && HIRES_IN_REGION.some((pattern) => pattern.test(description));
+  return !OPEN_TO_OWNER.test(description) && !offersVisa(description) && HIRES_IN_REGION.some((pattern) => pattern.test(description));
 }
 
 function checkLocation(listing: Listing): { excluded?: string; doubt?: string } {
