@@ -3,6 +3,7 @@ import { escapeRegExp } from "@/lib/regex";
 import { ASHBY_SOURCE } from "@/server/ashby";
 import { GREENHOUSE_SOURCE } from "@/server/greenhouse";
 import { HACKER_NEWS_SOURCE } from "@/server/hacker-news";
+import { HIMALAYAS_SOURCE } from "@/server/himalayas";
 import { slugify } from "@/server/job-key";
 import { LEVER_SOURCE } from "@/server/lever";
 import { getAdminClient } from "@/server/supabase/admin";
@@ -50,6 +51,7 @@ function exclusionReason(listing: Listing, settings: FilterSettings): string | n
   if (pay !== null && pay < settings.payFloorUsdMonth) return `Pays about ${Math.round(pay)} USD a month, below the floor`;
 
   if (CLEARANCE_OR_CITIZENSHIP.test(listing.description)) return "Asks for a security clearance or citizenship";
+  if (US_PERSONS_ONLY.test(listing.description)) return "Open only to US citizens and residents";
   if (listing.source === HACKER_NEWS_SOURCE) {
     if (JOB_SEEKER_POST.test(listing.description)) return "Someone looking for work, not a job";
     const place = checkLocation(listing);
@@ -67,6 +69,10 @@ function exclusionReason(listing: Listing, settings: FilterSettings): string | n
   }
   // A Hacker News title is the post's first line, read above, where an office often sits beside "or remote".
   if (listing.source !== HACKER_NEWS_SOURCE && titleLimitsRemote(listing.title) && !offersVisa(listing.description)) {
+    return `Remote only within a region that leaves out ${OWNER_COUNTRY}`;
+  }
+  // Himalayas can say "Worldwide" for a job whose post names the one region it hires in.
+  if (listing.source === HIMALAYAS_SOURCE && listing.countries.length === 0 && hiresInOneRegion(listing.description)) {
     return `Remote only within a region that leaves out ${OWNER_COUNTRY}`;
   }
   return countryReason(listing, settings.excludedCountries);
@@ -150,6 +156,9 @@ export function monthlyPayUsd(listing: Listing): number | null {
 
 const CLEARANCE_OR_CITIZENSHIP =
   /security clearance|clearance (is )?required|active (secret|top secret|ts\/sci)|must be an? (u\.?s\.?|us|united states|eu|uk|canadian|australian) citizen|(u\.?s\.?|us) citizens? only|citizenship (is )?required/i;
+// "Restricted to individuals who qualify as “U.S. persons,”": citizens, green card holders and refugees only.
+const US_PERSONS_ONLY =
+  /\b(?:restricted|limited|open only|only open) to [^.\n]{0,60}(?:u\.s\.|\bus) persons\b|\bmust (?:be|qualify as) an? ["“]?(?:u\.s\.|us) person\b|\bonly hire (?:permanent )?(?:u\.s\.|us) (?:permanent )?residents\b/i;
 
 function countryReason(listing: Listing, excludedCountries: string[]): string | null {
   const openOnlyToExcluded =
@@ -257,7 +266,7 @@ const LIMIT_PLACE =
 const US = `(?:the )?(?:US|USA|U\\.S\\.A?\\.?|United States)(?![A-Za-z])(?!\\s*(?:,|/|&|or|and)\\s*${LIMIT_PLACE})`;
 const POST_LIMITS = [
   new RegExp(`\\bmust (?:currently )?(?:reside|live|be located|be based) (?:in|within) ${LIMIT_PLACE}`, "i"),
-  new RegExp(`\\b(?:be|only hiring those)(?: currently| legally)? authori[sz]ed to work (?:in|for any employer in) ${LIMIT_PLACE}`, "i"),
+  new RegExp(`\\b(?:(?:be|only hiring those)(?: currently| legally)?|you(?:['’]| a)re legally) authori[sz]ed to work (?:in|for any employer in) ${LIMIT_PLACE}`, "i"),
   new RegExp(`\\bremote\\W{0,3}${LIMIT_PLACE}[\\s-]*only\\b`, "i"),
   new RegExp(`\\b(?:open|available) (?:only )?to (?:candidates|applicants|residents)(?: (?:based|located|residing))? in ${LIMIT_PLACE}`, "i"),
   new RegExp(`\\b(?:anywhere in|remote (?:with)?in) ${US}`, "i"),
@@ -271,6 +280,18 @@ function postLimitsRemote(description: string): boolean {
     if (!match) return false;
     return !ONLY_SOME_HIRES.test(description.slice(Math.max(0, match.index - 90), match.index));
   });
+}
+
+// The post says where the person hired must be: "Location: LATAM 100% Remote", "hire a Senior Frontend Engineer
+// located within Africa". A company's own address ("we are based in Africa") does not match.
+const HIRING_REGION = "(?:the )?(?:LATAM|Latin America|South America|Africa|EMEA|Europe)(?![A-Za-z])";
+const HIRES_IN_REGION = [
+  new RegExp(`^\\W*location\\W{1,5}(?:remote\\W{1,4})?${HIRING_REGION}`, "im"),
+  new RegExp(`\\b(?:hire|hiring|looking for|need|seeking) an? [^.\\n]{0,90}\\b(?:located|based) (?:with)?in ${HIRING_REGION}`, "i"),
+];
+
+function hiresInOneRegion(description: string): boolean {
+  return !OPEN_TO_OWNER.test(description) && HIRES_IN_REGION.some((pattern) => pattern.test(description));
 }
 
 function checkLocation(listing: Listing): { excluded?: string; doubt?: string } {
