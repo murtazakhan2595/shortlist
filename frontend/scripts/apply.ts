@@ -541,6 +541,7 @@ async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant:
         eligibility: "eligible",
         description: job.description.slice(0, DESCRIPTION_MAX_CHARS),
         fingerprint: jobKey(job.company, job.title),
+        // The bot has just seen it open, so it goes to the front of the queue whatever the age of its post.
         posted_at: now.toISOString(),
         expires_at: new Date(now.getTime() + FOUND_JOB_DAYS * 24 * 60 * 60 * 1000).toISOString(),
       },

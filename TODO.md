@@ -28,9 +28,9 @@ On the Jobs page, **Apply** means the owner already applied and **Skip** means n
 
 - [x] The bot's minimum score is 65 (was 75; owner, 18 Dec)
 - [x] A `rejected` status: the bot records a company's no as rejected; Reports show replies, interviews and rejections per source (migration approved by the owner, 18 Dec)
-- [x] Signed-in sites: the owner signs in to LinkedIn, Himalayas, Wellfound and Work at a Startup before runs; Himalayas is read at night again; the bot searches Wellfound and Work at a Startup like LinkedIn, 15 applications a day on each (owner, 18 Dec)
+- [x] Signed-in sites: the owner signs in to LinkedIn, Himalayas, Wellfound and Work at a Startup before runs; Himalayas is read at night again; the bot searches Wellfound and Work at a Startup like LinkedIn, 15 applications a day on LinkedIn and Wellfound, 5 a week on Work at a Startup (its own limit) (owner, 18 Dec)
 - [ ] "Keep going": while jobs wait, a run that ends starts the next one, so one Go can work through the night
-- [ ] LinkedIn yields only 0-2 new jobs a run: more searches, other keywords, or a longer look-back
+- [x] LinkedIn yields only 0-2 new jobs a run: searches look back a month with short, broad keywords
 - [ ] The owner's follow-ups from the night's runs (replies, jobs to apply to by hand, answers to check, Gmail drafts to clean up) are in the git-ignored `private/owner-todo.md`
 
 ## Later
