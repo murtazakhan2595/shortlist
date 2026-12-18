@@ -73,6 +73,7 @@ These rules win over the profile's writing guide and email patterns wherever the
 - **Time zone:** never mention the owner's time zone, country, city or working hours (no UTC, GMT, PKT, "Pakistan", "08:00–20:00") in an email, letter or open answer. `apply email` refuses an email that does. A form field that asks for location or country gets the true answer. If a form asks about working hours or overlap, the answer is: flexible, and happy to overlap with the team's core hours.
 - **Salary:** from the answer bank. If the form gives the job's range, pick within it.
 - **Voluntary questions** (gender, ethnicity, disability, veteran status): "Decline to answer" or the closest option.
+- **Consent boxes:** never leave one for the owner. Accept the privacy, data-processing and data-storage consents a form requires, and say yes to interview recording, AI screening and interview integrity checks. Say no to everything optional: marketing, newsletters, SMS or WhatsApp updates, talent pools, coaching or headhunter offers. A box that agrees to anything else (a contract, an arbitration agreement, a fee) is the owner's decision: fill in the rest and run `apply needs-you` with what it asks.
 - **Claims:** pass `--claims` with every statement you made beyond the profile's literal facts: a bridged skill, a counted number of years, an opinion of skill level. One line each. The owner reads them before an interview.
 
 ## Emails
