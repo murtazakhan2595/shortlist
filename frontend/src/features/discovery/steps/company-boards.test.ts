@@ -96,7 +96,7 @@ describe("a watched board read at night with no such job", () => {
   });
 });
 
-test("a watchable job is a developer role, below lead, remote and open to Pakistan", () => {
+test("a watchable job is a developer role, not management, remote and open to Pakistan", () => {
   expect(isWatchable({ title: "Full Stack Developer", location: "Remote" })).toBe(true);
   expect(isWatchable({ title: "Director of Engineering", location: "Remote" })).toBe(false);
   expect(isWatchable({ title: "Account Executive", location: "Remote" })).toBe(false);

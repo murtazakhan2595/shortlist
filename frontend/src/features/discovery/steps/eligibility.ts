@@ -133,7 +133,8 @@ export function isTitleAboveRange(title: string): boolean {
 // Rough rates: a few percent either way does not matter for a floor. Pay in another currency counts as unstated.
 const USD_PER_UNIT: Record<string, number> = { USD: 1, EUR: 1.1, GBP: 1.3, CAD: 0.73, AUD: 0.66, PKR: 1 / 280 };
 const MONTHS_PER_PERIOD: Record<string, number> = { hour: 1 / 160, month: 1, year: 12 };
-// Boards sometimes hold a placeholder ("1 USD a year") or a price per task: less than this is no salary.
+// Boards sometimes hold a placeholder ("1 USD a year") or a price per task: less than this is no
+// salary. Rupee pay can really be this low.
 const LOWEST_REAL_PAY_USD_MONTH = 100;
 
 export function monthlyPayUsd(listing: Listing): number | null {
@@ -142,7 +143,7 @@ export function monthlyPayUsd(listing: Listing): number | null {
   const months = MONTHS_PER_PERIOD[listing.salary_period ?? ""];
   if (!pay || rate === undefined || months === undefined) return null;
   const monthly = (pay * rate) / months;
-  return monthly < LOWEST_REAL_PAY_USD_MONTH ? null : monthly;
+  return monthly < LOWEST_REAL_PAY_USD_MONTH && listing.salary_currency !== "PKR" ? null : monthly;
 }
 
 // --- Where candidates may be ---
@@ -169,30 +170,31 @@ function countryReason(listing: Listing, excludedCountries: string[]): string | 
 
 export const REMOTE = /\bremote\b|work from anywhere/i;
 // A "Who wants to be hired?" post put in the hiring thread by mistake ("Location: ... Willing to relocate: ...").
-const JOB_SEEKER_POST = /^location:[\s\S]*\bwilling to relocate:|^seeking work\b/i;
+const JOB_SEEKER_POST = /^location:[\s\S]*\bwilling to relocate:|^seeking work\b(?!-)/i;
 const NOT_REMOTE = /\b(no|not|non)[\s-]remote\b|\b(on-?site|in[- ]office) only\b/i;
 // A first line naming office work and not remote: "Toronto, ON | HYBRID (3 days/week in office)". A "remote"
 // further down the post is often about something else, such as remote-first tooling.
 const OFFICE_WORK = /\b(hybrid|on-?site|in[- ]office|in[- ]person)\b|\bdays?\s*(?:\/|a|per)\s*week\b/i;
 // Only phrases about where the work can be done: "a global company" says nothing about that.
-// "Work from anywhere in the US" is not open: "from anywhere" and "US or anywhere" count only when no place follows.
+// "Work from anywhere in the US" is not open: "from anywhere" and "US or anywhere" count only when no place
+// follows.
 const OPEN_TO_OWNER =
-  /\b(worldwide|anywhere in the world|(?:from|or) anywhere(?!\s+in\b)|remote[\s(,:–—-]*(global|anywhere|international)|global(ly)? remote|any time ?zones?|all time ?zones|pakistan|asia|apac)\b/i;
+  /\b(worldwide|anywhere in the world|from anywhere(?!\s+in\b)|or anywhere(?=\s*(?:[)\],;|.]|$))|remote[\s(,:–—-]*(global|anywhere|international)|global(ly)? remote|any time ?zones?|all time ?zones|pakistan|asia|apac)\b/i;
 // "Remote (Germany)", "REMOTE [Europe / GMT+2]": what the brackets name is where the job is open.
 const REMOTE_WITH_PLACE = /remote\s*[([]\s*([^)\]]{1,60})[)\]]/gi;
-// Brackets that only name hours ("2h CET overlap", "US time zones") or say nothing about a place ("all remote"):
-// the owner can work any team's hours, so they limit nothing.
+// One part of such a bracket that names only hours ("2h CET overlap", "US time zones", "UTC-8 to UTC+2") or no
+// place ("all remote", "contract"). The owner can work any team's hours, so these limit nothing.
 const HOURS_OR_NO_PLACE =
-  /\boverlap|\btime ?zones?\b|^(?:all|fully|100%)?\s*remote$|^(?:(?:CET|CEST|GMT|UTC|EST|PST|ET|PT)|[\s\d+\-±/:,h])+$/i;
+  /\boverlap|\btime[ -]?zones?\b|\bhours\b|^(?:all|fully|100%)?\s*remote$|^(?:100%|full[ -]?time|part[ -]?time|contract|async)$|^(?:CES?T|GMT|UTC|[ECMP][SD]?T|hrs?|to|and|or|[\s\d+\-−–±/:h])+$/i;
 const AREA_WORDS = "united states|north america|americas|canada|united kingdom|europe|latin america|latam";
 const REMOTE_IN_AREA_WORDS = new RegExp(
-  `remote\\s*[,:–—-]?\\s*(?:in |within )?(?:the )?(?:${AREA_WORDS})\\b(?! time ?zones?)|\\b(?:${AREA_WORDS})[\\s-]*(?:only|based)\\b`,
+  `remote\\s*[,:–—-]?\\s*(?:in |within )?(?:the )?(?:${AREA_WORDS})\\b(?! (?:time[ -]?zones?|hours)\\b)|\\b(?:${AREA_WORDS})[\\s-]*(?:only|based)\\b`,
   "i",
 );
 // Matched with capitals only, so the word "us" in "join us" is never read as the country.
 const AREA_CODES = "US|USA|U\\.S\\.A?\\.?|UK|EU";
 const REMOTE_IN_AREA_CODES = new RegExp(
-  `(?:remote|Remote|REMOTE)\\s*[,:–—-]?\\s*(?:in |within )?(?:the )?(?:${AREA_CODES})(?!\\w| [Tt]ime ?[Zz]ones?)|(?<!\\w)(?:${AREA_CODES})[\\s-]*(?:only|Only|ONLY|based|Based|remote|Remote|REMOTE)\\b`,
+  `(?:remote|Remote|REMOTE)\\s*[,:–—-]?\\s*(?:in |within )?(?:the )?(?:${AREA_CODES})(?!\\w| (?:[Tt]ime[ -]?[Zz]ones?|TIME[ -]?ZONES?|[Hh]ours|HOURS)\\b)|(?<!\\w)(?:${AREA_CODES})[\\s-]*(?:only|Only|ONLY|based|Based|remote|Remote|REMOTE)\\b`,
 );
 
 // An H-1B transfer is not sponsorship: only someone who already has the visa can use it.
@@ -210,7 +212,7 @@ function remoteScope(text: string): "open" | "limited" | "unsaid" {
   // A preference ("CET ±3 preferred") is not a limit.
   const places = [...text.matchAll(REMOTE_WITH_PLACE)]
     .map((match) => match[1].trim())
-    .filter((place) => !/prefer/i.test(place) && !HOURS_OR_NO_PLACE.test(place));
+    .filter((place) => !/prefer/i.test(place) && !place.split(/[,;]/).every((part) => HOURS_OR_NO_PLACE.test(part.trim())));
   if (places.length > 0) return "limited";
   if (REMOTE_IN_AREA_WORDS.test(text) || REMOTE_IN_AREA_CODES.test(text)) return "limited";
   return "unsaid";
