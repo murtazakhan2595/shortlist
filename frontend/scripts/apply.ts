@@ -137,7 +137,7 @@ async function jobs(): Promise<void> {
     .select("id, listings!inner (source)", { count: "exact", head: true })
     .eq("listings.source", "linkedin")
     // A reply moves a sent application on, and it still counts against the day's cap.
-    .in("status", ["sent", "replied", "interview"])
+    .in("status", ["sent", "replied", "interview", "rejected"])
     .gte("sent_at", startOfToday.toISOString());
   if (linkedin.error) throw new Error(`Could not count today's LinkedIn applications: ${linkedin.error.message}`);
 
@@ -528,7 +528,7 @@ async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant:
 
 // Replies are read in the owner's Gmail in the browser, as a person would: the app's Gmail access can only
 // write drafts and send. A rejection counts as a reply; an automatic receipt does not.
-const REPLY_STATUSES = ["replied", "interview"];
+const REPLY_STATUSES = ["replied", "interview", "rejected"];
 const REPLY_LOOKBACK_DAYS = 60;
 
 async function replies(): Promise<void> {
@@ -593,8 +593,8 @@ async function reply(applicationId: string, status: string): Promise<void> {
   const run = await db.from("runs").select("id").eq("kind", "apply").eq("status", "running").maybeSingle();
   if (run.error) throw new Error(`Could not check the run: ${run.error.message}`);
   if (!run.data) throw new Error("No apply run is running: the owner has not pressed Go.");
-  // Only forward: sent to replied or interview, replied to interview.
-  const from = status === "interview" ? ["sent", "replied"] : ["sent"];
+  // Only forward: sent to replied, interview or rejected; replied to interview or rejected.
+  const from = status === "replied" ? ["sent"] : ["sent", "replied"];
   const { data, error } = await db
     .from("applications")
     .update({ status })
@@ -673,7 +673,7 @@ const USAGE = `pnpm apply <command>
   save-job --url .. --title .. --company .. [--location ..] --description .. --score N --reasons .. --cv ..
                                                 save a LinkedIn job the bot found
   replies                                       the connected Gmail address and the sent applications to look for replies to
-  reply <applicationId> --status replied|interview   record a reply
+  reply <applicationId> --status replied|interview|rejected   record a reply
   finish --summary ..                           end the running apply run
   install-runner                                start tick every minute with launchd`;
 

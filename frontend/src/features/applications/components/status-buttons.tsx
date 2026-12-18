@@ -7,7 +7,13 @@ import { OWNER_SET_STATUSES } from "../schemas";
 
 type OwnerStatus = (typeof OWNER_SET_STATUSES)[number];
 
-const LABELS: Record<OwnerStatus, string> = { sent: "Sent", skipped: "Skipped", replied: "Replied", interview: "Interview" };
+const LABELS: Record<OwnerStatus, string> = {
+  sent: "Sent",
+  skipped: "Skipped",
+  replied: "Replied",
+  interview: "Interview",
+  rejected: "Rejected",
+};
 
 /** The tap shows at once and is saved behind it. */
 export function StatusButtons({ applicationId, status, name }: { applicationId: string; status: string; name: string }) {

@@ -84,7 +84,7 @@ export async function getRunCosts(): Promise<RunCost[]> {
   }));
 }
 
-export type ReplyRate = { name: string; sent: number; replied: number; interviews: number };
+export type ReplyRate = { name: string; sent: number; replied: number; interviews: number; rejected: number };
 
 export type ReplyRates = { bySource: ReplyRate[]; byPattern: ReplyRate[] };
 
@@ -92,7 +92,7 @@ export type SentApplication = { source: string; pattern: string | null; status: 
 
 export async function getReplyRates(): Promise<ReplyRates> {
   const { db } = await requireOwner();
-  // Sent is any application marked sent, replied or interview: a reply means it was sent.
+  // Sent is any application marked sent, replied, interview or rejected: a reply means it was sent.
   const { data, error } = await db
     .from("applications")
     .select("route, status, captures (id), listings (source), documents (name)")
@@ -121,11 +121,12 @@ function countBy(sent: SentApplication[], nameOf: (application: SentApplication)
   for (const application of sent) {
     const name = nameOf(application);
     if (!name) continue;
-    const rate = rates.get(name) ?? { name, sent: 0, replied: 0, interviews: 0 };
+    const rate = rates.get(name) ?? { name, sent: 0, replied: 0, interviews: 0, rejected: 0 };
     rate.sent++;
-    // An interview came from a reply.
-    if (application.status === "replied" || application.status === "interview") rate.replied++;
+    // Interviews and rejections are replies too.
+    if (["replied", "interview", "rejected"].includes(application.status)) rate.replied++;
     if (application.status === "interview") rate.interviews++;
+    if (application.status === "rejected") rate.rejected++;
     rates.set(name, rate);
   }
   return [...rates.values()].sort((a, b) => b.sent - a.sent || a.name.localeCompare(b.name));

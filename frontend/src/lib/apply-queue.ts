@@ -4,10 +4,10 @@ import type { Database } from "@/server/supabase/database.types";
 // Which jobs the apply bot takes next. Shared by the bot's command line and the Go button, so they agree.
 // A job marked Apply is one the owner already applied to; the bot marks a job Apply once it has applied.
 
-export const APPLY_MIN_SCORE = 75;
+export const APPLY_MIN_SCORE = 65;
 export const LINKEDIN_DAILY_CAP = 15;
 // A job with one of these is never offered again.
-export const FINISHED_STATUSES = ["sent", "replied", "interview", "blocked", "skipped"];
+export const FINISHED_STATUSES = ["sent", "replied", "interview", "rejected", "blocked", "skipped"];
 // A job the bot filled in up to a CAPTCHA waits for the owner to solve it and submit: an application
 // "ready" whose note starts with this. The bot records it sent once the company's receipt is in Gmail.
 export const NEEDS_YOU = "Needs you: ";

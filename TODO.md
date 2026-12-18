@@ -23,12 +23,12 @@ On the Jobs page, **Apply** means the owner already applied and **Skip** means n
 - [x] No double contact: before each job the bot searches Gmail for earlier mail with the company and skips it if the owner was already in touch (run 2 emailed two companies the owner had talked to, one of which had declined)
 - [x] CAPTCHA hand-off: the bot fills the form, stops before submitting, and lists it on Home as Needs you; the next run records it sent from the receipt in Gmail
 - [x] Pay floor 350k PKR a month (1,250 USD), in rupees or dollars (owner, 2026-12-18)
-- [ ] A `rejected` status, so rejections are told apart from other replies (needs a migration; ask the owner before db push)
 
 ## To discuss with the owner (18 Dec)
 
+- [x] The bot's minimum score is 65 (was 75; owner, 18 Dec)
+- [x] A `rejected` status: the bot records a company's no as rejected; Reports show replies, interviews and rejections per source (migration approved by the owner, 18 Dec)
 - [ ] "Keep going": while jobs wait, a run that ends starts the next one, so one Go can work through the night
-- [ ] A `rejected` status, so rejections are told apart from other replies (needs a migration: ask before db push)
 - [ ] LinkedIn yields only 0-2 new jobs a run: more searches, other keywords, or a longer look-back
 - [ ] The owner's follow-ups from the night's runs (replies, jobs to apply to by hand, answers to check, Gmail drafts to clean up) are in the git-ignored `private/owner-todo.md`
 
