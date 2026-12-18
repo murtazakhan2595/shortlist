@@ -124,8 +124,7 @@ async function startNextRun(): Promise<string | null> {
 
 async function runBot(runId: string, browserId: string, continues: boolean): Promise<boolean> {
   console.log(`${new Date().toISOString()} apply run ${runId} started`);
-  // Not spawnSync: it would freeze this process for the whole run, and the database connection kept open
-  // from before would be dead by the time the run ends ("fetch failed").
+  // Not spawnSync: it would freeze this process, and its open database connection, for the whole run.
   const bot = spawn(
     "claude",
     [
@@ -183,7 +182,7 @@ async function endRun(runId: string, status: "succeeded" | "failed", summary: st
       .eq("status", "running");
   let { error } = await save();
   if (error) {
-    // The first request after a long run can fail to connect; the details say why.
+    // Seen after every run over about 8 minutes ("fetch failed"), cause not found yet: the details say why.
     console.error(`Could not end run ${runId}, trying once more: ${error.message} ${error.details}`);
     ({ error } = await save());
   }
