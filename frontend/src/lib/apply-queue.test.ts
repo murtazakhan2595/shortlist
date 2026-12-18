@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { handedOffJobs, type ListingRow, NEEDS_YOU, waitingJobs } from "./apply-queue";
+import { applicationsLeft, handedOffJobs, type ListingRow, NEEDS_YOU, waitingJobs } from "./apply-queue";
 
 function listing(id: string, overrides: Partial<ListingRow> = {}) {
   return {
@@ -88,5 +88,19 @@ describe("handedOffJobs", () => {
         reason: "CAPTCHA before submit",
       },
     ]);
+  });
+});
+
+describe("applicationsLeft", () => {
+  const now = new Date(2026, 11, 18, 15);
+  const daysAgo = (days: number) => new Date(2026, 11, 18 - days, 10);
+
+  test("LinkedIn takes 15 a day", () => {
+    expect(applicationsLeft("linkedin", [daysAgo(0), daysAgo(0), daysAgo(1)], now)).toBe(13);
+  });
+
+  test("Work at a Startup takes 5 in any seven days", () => {
+    expect(applicationsLeft("workatastartup", [daysAgo(0), daysAgo(3), daysAgo(8)], now)).toBe(3);
+    expect(applicationsLeft("workatastartup", Array(6).fill(daysAgo(1)), now)).toBe(0);
   });
 });

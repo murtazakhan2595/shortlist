@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { isBlockedCompany } from "@/features/discovery/steps/eligibility";
 import {
+  applicationsLeft,
   FINISHED_STATUSES,
   handedOffJobs,
-  SIGNED_IN_DAILY_CAP,
   NEEDS_YOU,
   selectHandedOffListings,
   selectWaitingListings,
@@ -130,21 +130,22 @@ async function jobs(): Promise<void> {
   const { data, error } = await selectWaitingListings(db, new Date());
   if (error) throw new Error(`Could not load the waiting jobs: ${error.message}`);
 
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const sentToday = await db
+  const now = new Date();
+  const weekAgo = new Date(now);
+  weekAgo.setDate(weekAgo.getDate() - 7);
+  const sentLately = await db
     .from("applications")
-    .select("listings!inner (source)")
+    .select("sent_at, listings!inner (source)")
     .in("listings.source", Object.keys(SIGNED_IN_SITES))
-    // A reply moves a sent application on, and it still counts against the day's cap.
+    // A reply moves a sent application on, and it still counts against the site's cap.
     .in("status", ["sent", "replied", "interview", "rejected"])
-    .gte("sent_at", startOfToday.toISOString());
-  if (sentToday.error) throw new Error(`Could not count today's applications: ${sentToday.error.message}`);
+    .gte("sent_at", weekAgo.toISOString());
+  if (sentLately.error) throw new Error(`Could not count the week's applications: ${sentLately.error.message}`);
   const leftToday = Object.fromEntries(
-    Object.keys(SIGNED_IN_SITES).map((source) => [
-      source,
-      Math.max(0, SIGNED_IN_DAILY_CAP - sentToday.data.filter((row) => row.listings.source === source).length),
-    ]),
+    Object.keys(SIGNED_IN_SITES).map((source) => {
+      const onSite = sentLately.data.filter((row) => row.listings.source === source);
+      return [source, applicationsLeft(source, onSite.map((row) => new Date(row.sent_at ?? 0)), now)];
+    }),
   );
 
   const handedOff = await selectHandedOffListings(db);
@@ -157,7 +158,7 @@ async function jobs(): Promise<void> {
     payFloor: { usdPerMonth: settings.data.pay_floor_usd_month, pkrPerMonth: settings.data.pay_floor_usd_month * PKR_PER_USD },
     leftToday,
     needsYou: handedOffJobs(handedOff.data),
-    // A site at its cap would only be skipped, so its jobs give way to others until tomorrow.
+    // A site at its cap would only be skipped, so its jobs give way to others until it has room.
     jobs: waitingJobs(
       data.filter((listing) => leftToday[listing.source] !== 0),
       JOBS_PER_RUN,

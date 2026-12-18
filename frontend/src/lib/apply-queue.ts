@@ -6,7 +6,9 @@ import type { Database } from "@/server/supabase/database.types";
 
 export const APPLY_MIN_SCORE = 65;
 // At most this many applications a day on each site the bot uses signed in as the owner (LinkedIn and the like).
-export const SIGNED_IN_DAILY_CAP = 15;
+const SIGNED_IN_DAILY_CAP = 15;
+// Work at a Startup's own limit, over any seven days.
+const WORK_AT_A_STARTUP_WEEKLY_CAP = 5;
 // A job with one of these is never offered again.
 export const FINISHED_STATUSES = ["sent", "replied", "interview", "rejected", "blocked", "skipped"];
 // A job the bot filled in up to a CAPTCHA waits for the owner to solve it and submit: an application
@@ -53,6 +55,16 @@ export type WaitingJob = {
   score: number | null;
   cv: string | null;
 };
+
+/** How many more applications the bot may send on a signed-in site now, given when it sent the last week's. */
+export function applicationsLeft(source: string, sentAt: Date[], now: Date): number {
+  const weekly = source === "workatastartup";
+  const since = new Date(now);
+  if (weekly) since.setDate(since.getDate() - 7);
+  else since.setHours(0, 0, 0, 0);
+  const sent = sentAt.filter((time) => time >= since).length;
+  return Math.max(0, (weekly ? WORK_AT_A_STARTUP_WEEKLY_CAP : SIGNED_IN_DAILY_CAP) - sent);
+}
 
 function needsYou(listing: Pick<ListingRow, "applications">): string | null {
   const handedOff = listing.applications.find((application) => application.blocked_reason?.startsWith(NEEDS_YOU));

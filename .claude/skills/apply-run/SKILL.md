@@ -15,7 +15,7 @@ Run every command from the repository root, exactly as `pnpm --dir frontend -s a
 
 1. Call `select_browser` with the deviceId the prompt gives, then `tabs_context_mcp` with `createIfEmpty: true`. Work only in your own tab group. Never touch the owner's other tabs.
 2. `apply profile`, then `apply profile --part 2` and so on until it says it was the last part: read all of it. It is everything true about the owner: profile, answer bank, writing guide, voice examples and CV names.
-3. `apply jobs`: the jobs waiting, newest first, how many applications are left today on each signed-in site (`leftToday`), the owner's Gmail address (`gmail`), the pay floor (`payFloor`) and the forms left for the owner (`needsYou`).
+3. `apply jobs`: the jobs waiting, newest first, how many applications are left now on each signed-in site (`leftToday`; Work at a Startup allows 5 a week), the owner's Gmail address (`gmail`), the pay floor (`payFloor`) and the forms left for the owner (`needsYou`).
 4. For each `needsYou` job (filled in earlier, stopped at a CAPTCHA): `apply job <id>`, then read its `earlierMailSearch` in Gmail. If the company's receipt or confirmation for that role is there, the owner submitted it: `apply sent <id> --claims 'Owner submitted after the CAPTCHA'`. Otherwise leave it.
 
 ## Search for jobs first
@@ -24,8 +24,8 @@ Before applying, spend one search session of about 30 minutes, at a person's pac
 
 1. Search from the profile's strongest roles and stacks (for example "full stack engineer Next.js", "AI engineer LLM", "Node.js backend engineer", "React TypeScript developer", "Python AI engineer"):
    - **LinkedIn:** at least five searches, each opened as
-     `https://www.linkedin.com/jobs/search/?keywords=<words>&location=Pakistan&f_WT=2&f_TPR=r604800`
-     (remote jobs open to applicants in Pakistan, posted in the past week). If LinkedIn adds filters of its own, such as a salary filter, open the address again as written.
+     `https://www.linkedin.com/jobs/search/?keywords=<words>&location=Pakistan&f_WT=2&f_TPR=r2592000`
+     (remote jobs open to applicants in Pakistan, posted in the past month). LinkedIn then shows a shorter address of its own; the search is right when the page shows "Past month", "Remote" and "Pakistan". Use short, broad words ("software engineer", "AI engineer", "full stack", "Node.js", "Python", "React"): long ones find little. Scroll each list to its end and read at least its first three pages while titles still fit. Jobs marked "Viewed" were opened in an earlier run: open the others first.
    - **Wellfound:** `https://wellfound.com/jobs`, filtered to remote engineering roles; read the newest.
    - **Work at a Startup:** `https://www.workatastartup.com/companies`, filtered to engineering roles that are remote; read the newest.
 2. Read the results like a person: scroll, open every job whose title fits, read each description. Open at most 50 jobs in the whole session. Pass over any job a site marks "Applied": the owner applied by hand.
