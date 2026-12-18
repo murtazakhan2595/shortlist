@@ -175,11 +175,18 @@ export function botResult(bot: ChildProcess, lastOutputMs = LAST_OUTPUT_MS): Pro
 }
 
 async function endRun(runId: string, status: "succeeded" | "failed", summary: string): Promise<void> {
-  const { error } = await db
-    .from("runs")
-    .update({ status, summary, finished_at: new Date().toISOString() })
-    .eq("id", runId)
-    .eq("status", "running");
+  const save = () =>
+    db
+      .from("runs")
+      .update({ status, summary, finished_at: new Date().toISOString() })
+      .eq("id", runId)
+      .eq("status", "running");
+  let { error } = await save();
+  if (error) {
+    // The first request after a long run can fail to connect; the details say why.
+    console.error(`Could not end run ${runId}, trying once more: ${error.message} ${error.details}`);
+    ({ error } = await save());
+  }
   if (error) throw new Error(`Could not end run ${runId}: ${error.message}`);
 }
 
