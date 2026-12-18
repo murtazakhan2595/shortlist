@@ -157,7 +157,11 @@ async function jobs(): Promise<void> {
     payFloor: { usdPerMonth: settings.data.pay_floor_usd_month, pkrPerMonth: settings.data.pay_floor_usd_month * PKR_PER_USD },
     leftToday,
     needsYou: handedOffJobs(handedOff.data),
-    jobs: waitingJobs(data, JOBS_PER_RUN),
+    // A site at its cap would only be skipped, so its jobs give way to others until tomorrow.
+    jobs: waitingJobs(
+      data.filter((listing) => leftToday[listing.source] !== 0),
+      JOBS_PER_RUN,
+    ),
   };
   console.log(JSON.stringify(list, null, 2));
 }
@@ -469,7 +473,7 @@ const SIGNED_IN_SITES: Record<string, { jobUrl: RegExp; canonical: (id: string) 
     canonical: (id) => `https://www.linkedin.com/jobs/view/${id}/`,
   },
   wellfound: {
-    jobUrl: /^https:\/\/(?:www\.)?wellfound\.com\/jobs\/(\d+)/,
+    jobUrl: /^https:\/\/(?:www\.)?wellfound\.com\/(?:company\/[^/?#]+\/)?jobs\/(\d+)/,
     canonical: (id) => `https://wellfound.com/jobs/${id}`,
   },
   workatastartup: {

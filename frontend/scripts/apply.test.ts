@@ -49,6 +49,9 @@ describe("signedInJob", () => {
       id: "3012345",
       url: "https://wellfound.com/jobs/3012345",
     });
+    expect(signedInJob("https://wellfound.com/company/acme/jobs/3012345-senior-engineer")?.url).toBe(
+      "https://wellfound.com/jobs/3012345",
+    );
     expect(signedInJob("https://www.workatastartup.com/jobs/71234")).toEqual({
       source: "workatastartup",
       id: "71234",
