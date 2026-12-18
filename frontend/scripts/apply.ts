@@ -11,7 +11,7 @@ import { isBlockedCompany } from "@/features/discovery/steps/eligibility";
 import {
   FINISHED_STATUSES,
   handedOffJobs,
-  LINKEDIN_DAILY_CAP,
+  SIGNED_IN_DAILY_CAP,
   NEEDS_YOU,
   selectHandedOffListings,
   selectWaitingListings,
@@ -132,14 +132,20 @@ async function jobs(): Promise<void> {
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const linkedin = await db
+  const sentToday = await db
     .from("applications")
-    .select("id, listings!inner (source)", { count: "exact", head: true })
-    .eq("listings.source", "linkedin")
+    .select("listings!inner (source)")
+    .in("listings.source", Object.keys(SIGNED_IN_SITES))
     // A reply moves a sent application on, and it still counts against the day's cap.
     .in("status", ["sent", "replied", "interview", "rejected"])
     .gte("sent_at", startOfToday.toISOString());
-  if (linkedin.error) throw new Error(`Could not count today's LinkedIn applications: ${linkedin.error.message}`);
+  if (sentToday.error) throw new Error(`Could not count today's applications: ${sentToday.error.message}`);
+  const leftToday = Object.fromEntries(
+    Object.keys(SIGNED_IN_SITES).map((source) => [
+      source,
+      Math.max(0, SIGNED_IN_DAILY_CAP - sentToday.data.filter((row) => row.listings.source === source).length),
+    ]),
+  );
 
   const handedOff = await selectHandedOffListings(db);
   if (handedOff.error) throw new Error(`Could not load the jobs handed to the owner: ${handedOff.error.message}`);
@@ -149,7 +155,7 @@ async function jobs(): Promise<void> {
   const list = {
     gmail: accessToken ? await gmailAddress(accessToken) : null,
     payFloor: { usdPerMonth: settings.data.pay_floor_usd_month, pkrPerMonth: settings.data.pay_floor_usd_month * PKR_PER_USD },
-    linkedinLeftToday: Math.max(0, LINKEDIN_DAILY_CAP - (linkedin.count ?? 0)),
+    leftToday,
     needsYou: handedOffJobs(handedOff.data),
     jobs: waitingJobs(data, JOBS_PER_RUN),
   };
@@ -456,22 +462,44 @@ async function email(
   console.log(`Sent to ${listing.contact_email}.`);
 }
 
-const LINKEDIN_JOB_URL = /^https:\/\/(?:www\.)?linkedin\.com\/jobs\/view\/(?:[^/?#]*-)?(\d+)/;
-const LINKEDIN_JOB_DAYS = 30;
+// The sites the bot searches signed in as the owner: a job address it may save, and the address it is kept as.
+const SIGNED_IN_SITES: Record<string, { jobUrl: RegExp; canonical: (id: string) => string }> = {
+  linkedin: {
+    jobUrl: /^https:\/\/(?:www\.)?linkedin\.com\/jobs\/view\/(?:[^/?#]*-)?(\d+)/,
+    canonical: (id) => `https://www.linkedin.com/jobs/view/${id}/`,
+  },
+  wellfound: {
+    jobUrl: /^https:\/\/(?:www\.)?wellfound\.com\/jobs\/(\d+)/,
+    canonical: (id) => `https://wellfound.com/jobs/${id}`,
+  },
+  workatastartup: {
+    jobUrl: /^https:\/\/(?:www\.)?workatastartup\.com\/jobs\/(\d+)/,
+    canonical: (id) => `https://www.workatastartup.com/jobs/${id}`,
+  },
+};
+const FOUND_JOB_DAYS = 30;
 const DESCRIPTION_MAX_CHARS = 20_000;
 
-/** The LinkedIn job id from a job's address, or null for any other address. */
-export function linkedinJobId(url: string): string | null {
-  return url.match(LINKEDIN_JOB_URL)?.[1] ?? null;
+/** The site, job id and kept address of a job on a signed-in site, or null for any other address. */
+export function signedInJob(url: string): { source: string; id: string; url: string } | null {
+  for (const [source, site] of Object.entries(SIGNED_IN_SITES)) {
+    const id = url.match(site.jobUrl)?.[1];
+    if (id) return { source, id, url: site.canonical(id) };
+  }
+  return null;
 }
 
 type SavedJob = { url: string; title: string; company: string; location: string | undefined; description: string };
 
-// A job the bot found on LinkedIn, saved like a nightly one so the same queue and records apply. Its score
+// A job the bot found on a signed-in site, saved like a nightly one so the same queue and records apply. Its score
 // is the bot's own, made from the owner's profile, so no model call is paid for.
 async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant: string): Promise<void> {
-  const jobId = linkedinJobId(job.url);
-  if (!jobId) throw new Error("Not a LinkedIn job address: give https://www.linkedin.com/jobs/view/<id>/");
+  const found = signedInJob(job.url);
+  if (!found) {
+    throw new Error(
+      "Not a job address from a signed-in site: give linkedin.com/jobs/view/<id>, wellfound.com/jobs/<id> or workatastartup.com/jobs/<id>",
+    );
+  }
   if (!Number.isInteger(score) || score < 0 || score > 100) throw new Error("--score must be a whole number from 0 to 100");
   await currentCv(cvVariant);
   const { data: run, error: runError } = await db
@@ -494,9 +522,9 @@ async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant:
   const { data: saved, error } = await db.rpc("save_new_listings", {
     new_listings: [
       {
-        source: "linkedin",
-        source_id: jobId,
-        url: `https://www.linkedin.com/jobs/view/${jobId}/`,
+        source: found.source,
+        source_id: found.id,
+        url: found.url,
         title: job.title,
         company: job.company,
         location: job.location ?? null,
@@ -509,7 +537,7 @@ async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant:
         description: job.description.slice(0, DESCRIPTION_MAX_CHARS),
         fingerprint: jobKey(job.company, job.title),
         posted_at: now.toISOString(),
-        expires_at: new Date(now.getTime() + LINKEDIN_JOB_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+        expires_at: new Date(now.getTime() + FOUND_JOB_DAYS * 24 * 60 * 60 * 1000).toISOString(),
       },
     ],
   });
@@ -662,7 +690,7 @@ function installRunner(): void {
 
 const USAGE = `pnpm apply <command>
   tick                                          pick up a requested run and start the bot (the runner calls this)
-  jobs                                          the jobs waiting, and LinkedIn applications left today
+  jobs                                          the jobs waiting, and applications left today on each signed-in site
   job <listingId>                               one job's details and post
   profile [--part N]                            the owner's profile, answer bank and writing guide, in parts
   cv <variant>                                  save a CV to a local file and print its path
@@ -671,7 +699,7 @@ const USAGE = `pnpm apply <command>
   needs-you <listingId> --reason .. [--claims ..] [--cv ..]   a form filled in up to a CAPTCHA, left for the owner
   email <listingId> --subject .. --body .. --cv .. [--claims ..]   send the job's email
   save-job --url .. --title .. --company .. [--location ..] --description .. --score N --reasons .. --cv ..
-                                                save a LinkedIn job the bot found
+                                                save a job the bot found on a signed-in site
   replies                                       the connected Gmail address and the sent applications to look for replies to
   reply <applicationId> --status replied|interview|rejected   record a reply
   finish --summary ..                           end the running apply run

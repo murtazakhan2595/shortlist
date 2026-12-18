@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { botPrompt, earlierMailSearch, linkedinJobId, profileParts, replySearch, timeZoneMention } from "./apply";
+import { botPrompt, earlierMailSearch, profileParts, replySearch, signedInJob, timeZoneMention } from "./apply";
 
 vi.mock("@/server/supabase/admin", () => ({ getAdminClient: () => ({}) }));
 
@@ -37,15 +37,29 @@ describe("timeZoneMention", () => {
   });
 });
 
-describe("linkedinJobId", () => {
-  test("reads the id from a LinkedIn job address, with or without a slug and tracking", () => {
-    expect(linkedinJobId("https://www.linkedin.com/jobs/view/4123456789/")).toBe("4123456789");
-    expect(linkedinJobId("https://www.linkedin.com/jobs/view/senior-engineer-at-acme-4123456789?trk=public")).toBe("4123456789");
+describe("signedInJob", () => {
+  test("reads the site and id from a job address, with or without a slug and tracking", () => {
+    expect(signedInJob("https://www.linkedin.com/jobs/view/senior-engineer-at-acme-4123456789?trk=public")).toEqual({
+      source: "linkedin",
+      id: "4123456789",
+      url: "https://www.linkedin.com/jobs/view/4123456789/",
+    });
+    expect(signedInJob("https://wellfound.com/jobs/3012345-senior-engineer")).toEqual({
+      source: "wellfound",
+      id: "3012345",
+      url: "https://wellfound.com/jobs/3012345",
+    });
+    expect(signedInJob("https://www.workatastartup.com/jobs/71234")).toEqual({
+      source: "workatastartup",
+      id: "71234",
+      url: "https://www.workatastartup.com/jobs/71234",
+    });
   });
 
   test("refuses any other address", () => {
-    expect(linkedinJobId("https://evil.example/jobs/view/4123456789")).toBeNull();
-    expect(linkedinJobId("https://www.linkedin.com/feed/update/123")).toBeNull();
+    expect(signedInJob("https://evil.example/jobs/view/4123456789")).toBeNull();
+    expect(signedInJob("https://www.linkedin.com/feed/update/123")).toBeNull();
+    expect(signedInJob("https://wellfound.com.evil.example/jobs/1")).toBeNull();
   });
 });
 

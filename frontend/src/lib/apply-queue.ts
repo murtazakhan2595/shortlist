@@ -5,7 +5,8 @@ import type { Database } from "@/server/supabase/database.types";
 // A job marked Apply is one the owner already applied to; the bot marks a job Apply once it has applied.
 
 export const APPLY_MIN_SCORE = 65;
-export const LINKEDIN_DAILY_CAP = 15;
+// At most this many applications a day on each site the bot uses signed in as the owner (LinkedIn and the like).
+export const SIGNED_IN_DAILY_CAP = 15;
 // A job with one of these is never offered again.
 export const FINISHED_STATUSES = ["sent", "replied", "interview", "rejected", "blocked", "skipped"];
 // A job the bot filled in up to a CAPTCHA waits for the owner to solve it and submit: an application
