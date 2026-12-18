@@ -6,7 +6,6 @@ import {
   earlierMailSearch,
   profileParts,
   replySearch,
-  shouldContinue,
   signedInJob,
   timeZoneMention,
 } from "./apply";
@@ -28,18 +27,6 @@ describe("botPrompt", () => {
   });
 });
 
-describe("shouldContinue", () => {
-  test.each([
-    ["no job waits", ["a"], [], false],
-    ["the run got through a job and others wait", ["a", "b"], ["b"], true],
-    ["the run got through none of them", ["a", "b"], ["a", "b"], false],
-    ["it only added jobs", ["a"], ["a", "b"], false],
-    ["nothing waited before and it found more than it could take", [], ["a"], true],
-  ])("%s", (_, before, after, expected) => {
-    expect(shouldContinue(before, after)).toBe(expected);
-  });
-});
-
 describe("botResult", () => {
   const run = (script: string) => botResult(spawn(process.execPath, ["-e", script]));
 
@@ -49,6 +36,14 @@ describe("botResult", () => {
 
   test("the errors when it fails without printing", async () => {
     expect(await run("console.error('no login'); process.exit(1)")).toEqual({ succeeded: false, output: "no login" });
+  });
+
+  test("does not wait for a program the bot left running", async () => {
+    const bot = spawn("sh", ["-c", "sleep 4 & echo done"]);
+    const started = Date.now();
+
+    expect(await botResult(bot, 50)).toEqual({ succeeded: true, output: "done" });
+    expect(Date.now() - started).toBeLessThan(3000);
   });
 
   test("a program that cannot be started", async () => {

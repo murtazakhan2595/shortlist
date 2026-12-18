@@ -92,27 +92,26 @@ async function tick(): Promise<void> {
 
   let runId: string | null = run.id;
   // The run is already claimed, so a failure here must not leave it marked running with no bot.
-  let before = await waitingIds().catch((): string[] => []);
+  let handledBefore = await handledCount().catch(() => 0);
   for (let count = 1; runId; count++) {
     const succeeded = await runBot(runId, browserId, count > 1);
     if (!succeeded || count === RUNS_PER_GO) return;
-    const after = await waitingIds();
-    runId = shouldContinue(before, after) ? await startNextRun() : null;
-    before = after;
+    // A run that handled no job would be followed by one that handles none either.
+    const handled = await handledCount();
+    const { listings } = await loadWaiting();
+    runId = handled > handledBefore && waitingJobs(listings, 1).length > 0 ? await startNextRun() : null;
+    handledBefore = handled;
   }
 }
 
-async function waitingIds(): Promise<string[]> {
-  const { listings } = await loadWaiting();
-  return waitingJobs(listings, Number.POSITIVE_INFINITY).map((waiting) => waiting.id);
-}
-
-/**
- * Jobs still wait, and the last run got through some of those that waited before it. Jobs a run passes over
- * without recording, such as those behind a sign-in page, would otherwise start run after run.
- */
-export function shouldContinue(before: string[], after: string[]): boolean {
-  return after.length > 0 && (before.length === 0 || before.some((id) => !after.includes(id)));
+/** Applications sent, blocked or handed to the owner so far, whoever recorded them. */
+async function handledCount(): Promise<number> {
+  const { count, error } = await db
+    .from("applications")
+    .select("id", { count: "exact", head: true })
+    .or(`status.in.(${FINISHED_STATUSES.join(",")}),blocked_reason.like."${NEEDS_YOU}*"`);
+  if (error) throw new Error(`Could not count the applications handled: ${error.message}`);
+  return count ?? 0;
 }
 
 /** Null when the owner pressed Go meanwhile: the next tick picks that run up. */
@@ -152,15 +151,26 @@ async function runBot(runId: string, browserId: string, continues: boolean): Pro
   return succeeded;
 }
 
+// A program the bot started can outlive it and hold its output open; the run does not wait for that one.
+const LAST_OUTPUT_MS = 5000;
+
 /** Waits for the process to end. What it printed, or its errors when it printed nothing. */
-export function botResult(bot: ChildProcess): Promise<{ succeeded: boolean; output: string }> {
+export function botResult(bot: ChildProcess, lastOutputMs = LAST_OUTPUT_MS): Promise<{ succeeded: boolean; output: string }> {
   return new Promise((resolve) => {
     let printed = "";
     let errors = "";
     bot.stdout?.setEncoding("utf8").on("data", (text: string) => (printed += text));
     bot.stderr?.setEncoding("utf8").on("data", (text: string) => (errors += text));
+    const end = (code: number | null) => resolve({ succeeded: code === 0, output: (printed || errors).trim() });
     bot.on("error", (error) => resolve({ succeeded: false, output: error.message }));
-    bot.on("close", (code) => resolve({ succeeded: code === 0, output: (printed || errors).trim() }));
+    bot.on("close", end);
+    bot.on("exit", (code) => {
+      setTimeout(() => {
+        bot.stdout?.destroy();
+        bot.stderr?.destroy();
+        end(code);
+      }, lastOutputMs).unref();
+    });
   });
 }
 
