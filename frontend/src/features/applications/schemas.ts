@@ -7,7 +7,7 @@ import type { OwnerMaterial } from "@/server/owner-material";
 //   cancelApplyRun() -> Result<null>
 
 // The others (preparing, ready, blocked, failed) are set by the system.
-export const OWNER_SET_STATUSES = ["sent", "skipped", "replied", "interview"] as const;
+export const OWNER_SET_STATUSES = ["sent", "skipped", "replied", "interview", "rejected"] as const;
 
 export const UpdateApplicationStatusInputSchema = z.object({
   applicationId: z.uuid(),

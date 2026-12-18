@@ -7,15 +7,16 @@ test("shows each source's replies and interviews with their share of those sent"
   render(
     <ReplyRates
       rates={{
-        bySource: [{ name: "LinkedIn", sent: 8, replied: 2, interviews: 1 }],
-        byPattern: [{ name: "post-reply", sent: 4, replied: 1, interviews: 0 }],
+        bySource: [{ name: "LinkedIn", sent: 8, replied: 4, interviews: 1, rejected: 2 }],
+        byPattern: [{ name: "post-reply", sent: 4, replied: 1, interviews: 0, rejected: 0 }],
       }}
     />,
   );
 
   const linkedIn = screen.getByRole("row", { name: /LinkedIn/ });
-  expect(within(linkedIn).getByText("2 (25%)")).toBeInTheDocument();
+  expect(within(linkedIn).getByText("4 (50%)")).toBeInTheDocument();
   expect(within(linkedIn).getByText("1 (13%)")).toBeInTheDocument();
+  expect(within(linkedIn).getByText("2 (25%)")).toBeInTheDocument();
   expect(screen.getByRole("table", { name: "By email pattern" })).toBeInTheDocument();
 });
 

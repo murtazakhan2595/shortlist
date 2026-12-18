@@ -19,7 +19,7 @@ describe("ApplyPanel", () => {
     requestApplyRun.mockResolvedValue({ ok: true, data: null });
     render(<ApplyPanel panel={{ waiting: 5, needsYou: [], lastRun: finished }} />);
 
-    expect(screen.getByText(/5 jobs not applied to yet, scored 75 or more/)).toBeInTheDocument();
+    expect(screen.getByText(/5 jobs not applied to yet, scored 65 or more/)).toBeInTheDocument();
     expect(screen.getByText(finished.summary)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Go" }));
 

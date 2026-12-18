@@ -63,5 +63,5 @@ test("a sent application counts towards its source; one skipped after sending do
   const { bySource } = await getReplyRates();
 
   const source = bySource.find((rate) => rate.name === "test-reports");
-  expect(source).toEqual({ name: "test-reports", sent: 1, replied: 1, interviews: 1 });
+  expect(source).toEqual({ name: "test-reports", sent: 1, replied: 1, interviews: 1, rejected: 0 });
 });

@@ -31,6 +31,7 @@ function RateTable({ caption, rows }: { caption: string; rows: ReplyRate[] }) {
           <th scope="col" className="py-1 text-right font-normal">Sent</th>
           <th scope="col" className="py-1 text-right font-normal">Replied</th>
           <th scope="col" className="py-1 text-right font-normal">Interviews</th>
+          <th scope="col" className="py-1 text-right font-normal">Rejected</th>
         </tr>
       </thead>
       <tbody>
@@ -42,6 +43,7 @@ function RateTable({ caption, rows }: { caption: string; rows: ReplyRate[] }) {
             <td className="py-1 text-right">{row.sent}</td>
             <td className="py-1 text-right">{withShare(row.replied, row.sent)}</td>
             <td className="py-1 text-right">{withShare(row.interviews, row.sent)}</td>
+            <td className="py-1 text-right">{withShare(row.rejected, row.sent)}</td>
           </tr>
         ))}
       </tbody>
