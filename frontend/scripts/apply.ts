@@ -631,7 +631,8 @@ async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant:
 const REPLY_STATUSES = ["replied", "interview", "rejected"];
 const REPLY_LOOKBACK_DAYS = 60;
 
-async function replies(): Promise<void> {
+// The whole list is too long for the bot to read in one go, so without a company it gets only the Gmail searches.
+async function replies(company: string | undefined): Promise<void> {
   const since = new Date(Date.now() - REPLY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
   const accessToken = await getGmailAccessToken();
   if (!accessToken) throw new Error("Gmail is not connected: connect it in Settings.");
@@ -655,7 +656,10 @@ async function replies(): Promise<void> {
     sentOn: application.sent_at?.slice(0, 10) ?? null,
     url: application.listings?.url ?? null,
   }));
-  console.log(JSON.stringify({ gmail: address, search: replySearch(applications), applications }, null, 2));
+  const printed = company
+    ? applicationsNamed(applications, company)
+    : { gmail: address, searches: replySearches(applications), applications: applications.length };
+  console.log(JSON.stringify(printed, null, 2));
 }
 
 const FREE_MAIL = /^(gmail|googlemail|outlook|hotmail|yahoo|proton|protonmail|icloud)\./i;
@@ -671,15 +675,33 @@ function companyTerms(company: string | null, email: string | null): string[] {
   return terms;
 }
 
-// The Gmail search the bot opens: only mail from the companies applied to, so the rest of the inbox stays
+const plainText = (text: string | null) => (text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** The applications whose company or address holds the name, or the other way round: mail signs "Tether" for "Tether Operations Limited". */
+export function applicationsNamed<T extends { company: string | null; emailedTo: string | null }>(applications: T[], name: string): T[] {
+  const wanted = plainText(name);
+  if (!wanted) return [];
+  return applications.filter(({ company, emailedTo }) => {
+    const own = plainText(company);
+    return own.includes(wanted) || (own.length > 3 && wanted.includes(own)) || plainText(emailedTo).includes(wanted);
+  });
+}
+
+const TERMS_PER_SEARCH = 40;
+
+// The Gmail searches the bot opens: only mail from the companies applied to, so the rest of the inbox stays
 // out of view. Gmail reads {a b} as "a or b".
-export function replySearch(applications: { company: string | null; emailedTo: string | null }[]): string {
+export function replySearches(applications: { company: string | null; emailedTo: string | null }[]): string[] {
   const terms = new Set(
     applications.flatMap(({ company, emailedTo }) =>
       companyTerms(company, emailedTo).map((term) => (term.startsWith('"') ? term : `from:${term}`)),
     ),
   );
-  return `newer_than:${REPLY_LOOKBACK_DAYS}d -from:me {${[...terms].join(" ")}}`;
+  const all = [...terms];
+  return Array.from({ length: Math.ceil(all.length / TERMS_PER_SEARCH) }, (_, index) => {
+    const some = all.slice(index * TERMS_PER_SEARCH, (index + 1) * TERMS_PER_SEARCH);
+    return `newer_than:${REPLY_LOOKBACK_DAYS}d -from:me {${some.join(" ")}}`;
+  });
 }
 
 // Mail either way with the company in the last year: the owner may have applied or talked with it already.
@@ -772,7 +794,7 @@ const USAGE = `pnpm apply <command>
   email <listingId> --subject .. --body .. --cv .. [--claims ..]   send the job's email
   save-job --url .. --title .. --company .. [--location ..] --description .. --score N --reasons .. --cv ..
                                                 save a job the bot found on a signed-in site
-  replies                                       the connected Gmail address and the sent applications to look for replies to
+  replies [company]                             the Gmail searches for replies; with a company, the applications sent to it
   reply <applicationId> --status replied|interview|rejected   record a reply
   finish --summary ..                           end the running apply run
   install-runner                                start tick every minute with launchd`;
@@ -843,7 +865,7 @@ async function main(): Promise<void> {
         need(values.cv, "--cv"),
       );
     case "replies":
-      return replies();
+      return replies(listingId);
     case "reply":
       return reply(need(listingId, "an application id"), need(values.status, "--status"));
     case "finish":
