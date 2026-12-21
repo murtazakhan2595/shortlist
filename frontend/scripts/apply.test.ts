@@ -1,11 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
 import { spawn } from "node:child_process";
 import {
+  applicationsNamed,
   botPrompt,
   botResult,
   earlierMailSearch,
   profileParts,
-  replySearch,
+  replySearches,
   signedInJob,
   timeZoneMention,
 } from "./apply";
@@ -104,15 +105,45 @@ describe("signedInJob", () => {
   });
 });
 
-describe("replySearch", () => {
+describe("replySearches", () => {
   test("looks only for mail from the companies and addresses applied to", () => {
     expect(
-      replySearch([
+      replySearches([
         { company: "Acme", emailedTo: "jobs@acme.example" },
         { company: "Kaida", emailedTo: "max@gmail.com" },
         { company: 'Bad "} OR {in:anywhere', emailedTo: null },
       ]),
-    ).toBe('newer_than:60d -from:me {from:acme.example "Acme" from:max@gmail.com "Kaida" "Bad  OR in:anywhere"}');
+    ).toEqual(['newer_than:60d -from:me {from:acme.example "Acme" from:max@gmail.com "Kaida" "Bad  OR in:anywhere"}']);
+  });
+
+  test("splits a long list, leaving no company out", () => {
+    const applications = Array.from({ length: 95 }, (_, index) => ({ company: `Company ${index}`, emailedTo: null }));
+
+    const searches = replySearches(applications);
+
+    expect(searches).toHaveLength(3);
+    expect(applications.every(({ company }) => searches.some((search) => search.includes(`"${company}"`)))).toBe(true);
+  });
+});
+
+describe("applicationsNamed", () => {
+  const applications = [
+    { company: "Tether Operations Limited", emailedTo: null },
+    { company: "Carrot", emailedTo: null },
+    { company: "Taskdesk", emailedTo: "jobs@taskdesk.dev" },
+  ];
+
+  test.each([
+    ["tether", "Tether Operations Limited"],
+    ["Carrot Fertility", "Carrot"],
+    ["taskdesk.dev", "Taskdesk"],
+  ])("%s", (name, company) => {
+    expect(applicationsNamed(applications, name).map((application) => application.company)).toEqual([company]);
+  });
+
+  test("none for an unknown or empty name", () => {
+    expect(applicationsNamed(applications, "Acme")).toEqual([]);
+    expect(applicationsNamed(applications, " ")).toEqual([]);
   });
 });
 
