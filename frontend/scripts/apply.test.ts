@@ -5,8 +5,11 @@ import {
   botPrompt,
   botResult,
   earlierMailSearch,
+  gmailSearchUrl,
   profileParts,
   replySearches,
+  SEARCH_CHARS,
+  SEARCH_TERMS,
   signedInJob,
   timeZoneMention,
 } from "./apply";
@@ -121,8 +124,37 @@ describe("replySearches", () => {
 
     const searches = replySearches(applications);
 
-    expect(searches).toHaveLength(3);
+    expect(searches).toHaveLength(7);
     expect(applications.every(({ company }) => searches.some((search) => search.includes(`"${company}"`)))).toBe(true);
+  });
+
+  test("every search is short, with one balanced group of OR terms", () => {
+    const applications = Array.from({ length: 120 }, (_, index) => ({
+      company: `A rather long company name number ${index}`,
+      emailedTo: `jobs@company-${index}.example`,
+    }));
+
+    for (const search of replySearches(applications)) {
+      expect(search.length).toBeLessThanOrEqual(SEARCH_CHARS);
+      expect(search).toMatch(/^newer_than:60d -from:me \{[^{}]+\}$/);
+      const inside = search.slice(search.indexOf("{") + 1, -1);
+      const terms = inside.match(/"[^"]+"|from:[^\s"{}]+/g) ?? [];
+      expect(terms.join(" ")).toBe(inside);
+      expect(terms.length).toBeLessThanOrEqual(SEARCH_TERMS);
+    }
+  });
+});
+
+describe("gmailSearchUrl", () => {
+  test("encodes the search the way Gmail writes its own addresses", () => {
+    const url = gmailSearchUrl("me@example.com", 'newer_than:60d -from:me {from:acme.example "Home & Co #1"}');
+
+    expect(url).toBe(
+      "https://mail.google.com/mail/?authuser=me%40example.com#search/newer_than%3A60d+-from%3Ame+%7Bfrom%3Aacme.example+%22Home+%26+Co+%231%22%7D",
+    );
+    expect(decodeURIComponent(url.split("#search/")[1].replace(/\+/g, " "))).toBe(
+      'newer_than:60d -from:me {from:acme.example "Home & Co #1"}',
+    );
   });
 });
 
