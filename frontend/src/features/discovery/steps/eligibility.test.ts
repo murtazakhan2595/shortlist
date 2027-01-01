@@ -50,6 +50,7 @@ describe("drops what clearly does not fit", () => {
     [{ salary_max: 25_000, salary_currency: "PKR", salary_period: "month" }, "below the floor"],
     [{ description: "An active Secret security clearance is required." }, "security clearance or citizenship"],
     [{ description: "You must be a U.S. citizen." }, "security clearance or citizenship"],
+    [{ description: "Client Requirements: applicants MUST BE US Citizens and be able to obtain Public Trust clearance." }, "security clearance or citizenship"],
     [{ countries: ["India"] }, "Open only to India"],
     [{ description: "We are a startup based in India, building fintech." }, "based in India"],
   ])("%o", (changes, reason) => {
@@ -274,6 +275,14 @@ describe("a board job whose location says Remote but whose post limits who may a
     "This role is open to candidates based in Europe (including UK) only with a valid right to work.",
     "You must live in Canada.",
     "You’re legally authorized to work in the United States and able to work US-hours",
+    "Location: Remote (US). Bay Area is a plus, since much of our team is based there.",
+    "Location: US - Remote",
+    "Location: Remote, USA",
+    "Due to contractual and security requirements, all work must be performed while physically present within the United States or its territories.",
+    "Please only apply if you are able to live and work full-time in one of the states listed above.",
+    "For all other positions, these roles can sit in any of the following 41 states: AL, AR, AZ, CA (exempt only), CO.",
+    // It says no visa, though it names "sponsoring visas".
+    "Candidates must be independently authorized to work in the United States without requiring employer-provided immigration sponsorship. Lean TECHniques is unable to provide employment-based immigration sponsorship, including sponsoring visas or filing employment-based immigration petitions or transfers, now or in the future.",
   ])("dropped: %s", (description) => {
     expect(decidePost(description)).toEqual({
       eligibility: "excluded",
@@ -293,12 +302,22 @@ describe("a board job whose location says Remote but whose post limits who may a
     "Work from anywhere in the world.",
     "You're legally authorized to work in the US or your country of residence.",
     "If you're legally authorized to work in the United States, tell us.",
+    "Location: Remote (US time zones)",
+    "Located in Central or Eastern US time zones (CST or EST) strongly preferred.",
+    "Lean TECHniques is a US-based employer with specific geographic and employment eligibility requirements.",
+    "Founded in 2016, Kin is a remote-first employer with Kinfolk across more than 35 states.",
   ])("kept: %s", (description) => {
     expect(decidePost(description).eligibility).not.toBe("excluded");
   });
 
   test("kept when the post offers a visa", () => {
     expect(decidePost("You must be authorized to work in the US. We offer visa sponsorship.").eligibility).not.toBe("excluded");
+  });
+
+  test("kept when its places name Pakistan among other countries", () => {
+    const description = "You must live in Canada. This position does not offer employment visa sponsorship.";
+    const listing = { source: "greenhouse", countries: [], location: "Remote; Australia; Pakistan; United States", description };
+    expect(decide(listing).eligibility).not.toBe("excluded");
   });
 
   test("a Himalayas listing is not judged by these words", () => {
