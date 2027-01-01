@@ -24,6 +24,8 @@ When the prompt says this run continues the last one, skip this section and go t
 
 Before applying, spend one search session of about 30 minutes, at a person's pace, on the sites where the owner is signed in: LinkedIn Jobs (about half the time), Wellfound and Work at a Startup. If a site shows a sign-in page, skip that site and name it in the summary.
 
+If LinkedIn says it detected unusual activity or has paused or limited search on the account, stop using LinkedIn at once for the rest of this run: no more searches, job pages or Easy Apply. Go on with the other sites and the waiting jobs, and put LinkedIn's message first in the summary. More searching after that warning risks a restriction on the owner's account.
+
 1. Search from the profile's strongest roles and stacks, in short, broad words ("software engineer", "AI engineer", "full stack", "Node.js", "Python", "React"): long ones find little.
    - **LinkedIn:** at least five searches, each opened as
      `https://www.linkedin.com/jobs/search/?keywords=<words>&location=Pakistan&f_WT=2&f_TPR=r2592000`
