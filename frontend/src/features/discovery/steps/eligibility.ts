@@ -59,10 +59,12 @@ function exclusionReason(listing: Listing, settings: FilterSettings): string | n
   }
   // Every place a board job names must be open: "Remote; Remote US" is limited to the US. A location of
   // just "Remote" can still hide the limit in the post: "Must be authorized to work in the United States".
+  // A list of countries that names the owner's is open, whatever else it names.
   const boardPlaces = (listing.location ?? "").split(";").filter((place) => place.trim() !== "");
   if (
     BOARD_SOURCES.includes(listing.source) &&
     !offersVisa(listing.description) &&
+    !boardPlaces.some((place) => place.trim() === OWNER_COUNTRY) &&
     (!boardPlaces.every(isOpenRemoteLocation) || postLimitsRemote(listing.description))
   ) {
     return `Remote only within a region that leaves out ${OWNER_COUNTRY}`;
@@ -155,7 +157,7 @@ export function monthlyPayUsd(listing: Listing): number | null {
 // --- Where candidates may be ---
 
 const CLEARANCE_OR_CITIZENSHIP =
-  /security clearance|clearance (is )?required|active (secret|top secret|ts\/sci)|must be an? (u\.?s\.?|us|united states|eu|uk|canadian|australian) citizen|(u\.?s\.?|us) citizens? only|citizenship (is )?required/i;
+  /security clearance|clearance (is )?required|active (secret|top secret|ts\/sci)|must be (an? )?(u\.?s\.?|us|united states|eu|uk|canadian|australian) citizens?|(u\.?s\.?|us) citizens? only|citizenship (is )?required/i;
 // "Restricted to individuals who qualify as “U.S. persons,”": citizens, green card holders and refugees only.
 const US_PERSONS_ONLY =
   /\b(?:role|position|job|opening|opportunity|employment) is (?:restricted|limited|open only|only open) to [^.\n]{0,60}\bu\.?s\.? persons\b|\b(?:you|applicants|candidates) must (?:be|qualify as) (?:an? )?["“]?u\.?s\.? persons?\b|\bonly u\.?s\.? persons (?:may|can) apply\b|\bonly hire (?:permanent )?u\.?s\.? (?:permanent )?residents\b/i;
@@ -209,8 +211,9 @@ const REMOTE_IN_AREA_CODES = new RegExp(
 // An H-1B transfer is not sponsorship: only someone who already has the visa can use it.
 const VISA_OFFERED =
   /\bvisa sponsorship\b|\bsponsor(s|ing)? (work )?(visas?|h-?1bs?)\b|\bwill sponsor\b|\brelocation (assistance|support|package|help|bonus|is provided|available)\b|\bhelp (you )?relocate\b/i;
+// "Unable to provide employment-based immigration sponsorship, including sponsoring visas" offers none.
 const NO_VISA =
-  /\b(no|not|cannot|can['’]t|can ?not|unable to|won['’]t|will not|don['’]t|do not|doesn['’]t|does not)\s+(able to\s+|offer\s+|provide\s+|currently\s+|new\s+)*(visa\s+)?sponsor/i;
+  /\b(no|not|cannot|can['’]t|can ?not|unable to|won['’]t|will not|don['’]t|do not|doesn['’]t|does not)\s+(able to\s+|offer\s+|provide\s+|currently\s+|new\s+)*((visa|work|employment(-based)?|immigration)\s+){0,2}sponsor/i;
 
 export function offersVisa(text: string): boolean {
   return VISA_OFFERED.test(text) && !NO_VISA.test(text);
@@ -266,10 +269,15 @@ const LIMIT_PLACE =
 const US = `(?:the )?(?:US|USA|U\\.S\\.A?\\.?|United States)(?![A-Za-z])(?!\\s*(?:,|/|&|or|and)\\s*${LIMIT_PLACE})`;
 const POST_LIMITS = [
   new RegExp(`\\bmust (?:currently )?(?:reside|live|be located|be based) (?:in|within) ${LIMIT_PLACE}`, "i"),
-  new RegExp(`\\b(?:(?:be|only hiring those)(?: currently| legally)?|(?<!\\bif )you(?:['’]| a)re legally) authori[sz]ed to work (?:in|for any employer in) ${LIMIT_PLACE}(?! or (?:in )?(?:your|the) country)`, "i"),
+  new RegExp(`\\b(?:(?:be|only hiring those)(?: currently| legally| independently)?|(?<!\\bif )you(?:['’]| a)re legally) authori[sz]ed to work (?:in|for any employer in) ${LIMIT_PLACE}(?! or (?:in )?(?:your|the) country)`, "i"),
   new RegExp(`\\bremote\\W{0,3}${LIMIT_PLACE}[\\s-]*only\\b`, "i"),
   new RegExp(`\\b(?:open|available) (?:only )?to (?:candidates|applicants|residents)(?: (?:based|located|residing))? in ${LIMIT_PLACE}`, "i"),
   new RegExp(`\\b(?:anywhere in|remote (?:with)?in) ${US}`, "i"),
+  // A line of its own: "Location: Remote (US)." but not "Location: Remote (US time zones)".
+  new RegExp(`^\\W*(?:job )?location\\W{1,5}(?:(?:100% |fully )?remote\\W{1,4})?${US}\\W{0,3}(?:remote\\W{0,3})?(?:[.;]|$)`, "im"),
+  new RegExp(`\\bwork must be (?:performed|done)(?: while)?(?: physically)?(?: present| located)? (?:in|within) ${US}`, "i"),
+  // US states: "able to live and work full-time in one of the states listed above".
+  new RegExp(`\\b(?:live|reside|work|sit)\\b[^.\\n]{0,30}\\bin (?:one|any) of the (?:following |listed )?(?:\\d+ )?(?:US |U\\.S\\. )?states\\b`, "i"),
 ];
 // "For positions located in the United States, applicants must…" binds only the hires made there.
 const ONLY_SOME_HIRES = /\bfor (?:positions|roles|candidates|applicants|employees|hires) (?:located|based) in\b/i;
