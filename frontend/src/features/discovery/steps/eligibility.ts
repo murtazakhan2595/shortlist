@@ -162,14 +162,55 @@ const CLEARANCE_OR_CITIZENSHIP =
 const US_PERSONS_ONLY =
   /\b(?:role|position|job|opening|opportunity|employment) is (?:restricted|limited|open only|only open) to [^.\n]{0,60}\bu\.?s\.? persons\b|\b(?:you|applicants|candidates) must (?:be|qualify as) (?:an? )?["“]?u\.?s\.? persons?\b|\bonly u\.?s\.? persons (?:may|can) apply\b|\bonly hire (?:permanent )?u\.?s\.? (?:permanent )?residents\b/i;
 
-function countryReason(listing: Listing, excludedCountries: string[]): string | null {
+// Signs that a job is in a country when no list of countries says so: its cities, and pay in its currency.
+// Wellfound and similar sites say "Remote (Everywhere) or Pune" with pay in rupees for a company in India.
+// "Lakh" is left out: posts in Pakistan use it too.
+const COUNTRY_SIGNS: Record<string, { cities: string[]; currency: string; pay: RegExp }> = {
+  India: {
+    cities: [
+      "Bengaluru",
+      "Bangalore",
+      "Mumbai",
+      "New Delhi",
+      "Delhi",
+      "Gurugram",
+      "Gurgaon",
+      "Noida",
+      "Faridabad",
+      "Pune",
+      "Hyderabad",
+      "Chennai",
+      "Kolkata",
+      "Ahmedabad",
+      "Jaipur",
+      "Kochi",
+      "Chandigarh",
+      "Indore",
+    ],
+    currency: "INR",
+    pay: /₹|\bINR\b|\bLPA\b/,
+  },
+};
+
+type CountryFields = Pick<Listing, "countries" | "location" | "description" | "salary_currency">;
+
+/** Why a job is left out for being in an excluded country, or null. The bot's saved jobs are checked with it too. */
+export function countryReason(listing: CountryFields, excludedCountries: string[]): string | null {
   const openOnlyToExcluded =
     listing.countries.length > 0 && listing.countries.every((country) => excludedCountries.includes(country));
   if (openOnlyToExcluded) return `Open only to ${listing.countries.join(", ")}`;
 
+  const location = listing.location ?? "";
   for (const country of excludedCountries) {
-    if (new RegExp(`\\b(based|headquartered|located) in ${escapeRegExp(country)}(?!\\w)`, "i").test(listing.description)) {
+    const signs = COUNTRY_SIGNS[country];
+    const places = new RegExp(`(?<!\\w)(?:${[country, ...(signs?.cities ?? [])].map(escapeRegExp).join("|")})(?!\\w)`, "i");
+    if (new RegExp(`\\b(based|headquartered|located) in ${places.source}`, "i").test(listing.description)) {
       return `The employer is based in ${country}`;
+    }
+    // A location that also names the owner's country is open to the owner.
+    if (places.test(location) && !location.includes(OWNER_COUNTRY)) return `The job or employer is in ${country}`;
+    if (signs && (listing.salary_currency === signs.currency || signs.pay.test(`${location}\n${listing.description}`))) {
+      return `Pays in the currency of ${country}`;
     }
   }
   return null;

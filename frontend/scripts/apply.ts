@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { isBlockedCompany } from "@/features/discovery/steps/eligibility";
+import { countryReason, isBlockedCompany } from "@/features/discovery/steps/eligibility";
 import {
   applicationsLeft,
   FINISHED_STATUSES,
@@ -585,11 +585,14 @@ async function saveJob(job: SavedJob, score: number, reasons: string, cvVariant:
   if (runError) throw new Error(`Could not check the run: ${runError.message}`);
   if (!run) throw new Error("No apply run is running: the owner has not pressed Go.");
 
-  const settings = await db.from("settings").select("blocked_companies").single();
-  if (settings.error) throw new Error(`Could not read blocked companies: ${settings.error.message}`);
+  const settings = await db.from("settings").select("blocked_companies, excluded_countries").single();
+  if (settings.error) throw new Error(`Could not read the settings: ${settings.error.message}`);
   if (isBlockedCompany(job.company, settings.data.blocked_companies)) {
     return console.log("A company the owner blocked: not saved.");
   }
+  const place = { countries: [], location: job.location ?? null, description: job.description, salary_currency: null };
+  const notHere = countryReason(place, settings.data.excluded_countries);
+  if (notHere) return console.log(`${notHere}: not saved.`);
 
   // Saved through the nightly function, so a job the owner already captured or answered a form for is left out.
   const now = new Date();

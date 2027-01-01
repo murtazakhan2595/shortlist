@@ -35,6 +35,7 @@ Before applying, spend one search session of about 30 minutes, at a person's pac
 4. Save every job scoring 65 or more with its job page address (`linkedin.com/jobs/view/<id>`, `wellfound.com/jobs/<id>` or `workatastartup.com/jobs/<id>`):
    `apply save-job --url '<address>' --title '...' --company '...' --location '...' --description '<the description text>' --score <n> --reasons '<one line>' --cv <variant>`
    On LinkedIn the `<id>` is the number in `currentJobId=<id>` on the search page, or in `/jobs/view/<id>`. "Already known" means another source has it or the owner already handled it; "blocked" means the owner never wants that company: go on.
+   Never save a job whose company is in India or whose pay is in rupees (₹, INR, LPA); give `--location` exactly as the site shows it, cities included (Wellfound: "Faridabad · Remote"), and keep the pay line in `--description`. "Not saved" with a reason means the job is left out: go on.
 5. Never apply, message, connect, follow or like during the search. Then continue with `apply jobs`, which now includes the jobs you saved.
 
 ## Each job
