@@ -72,7 +72,7 @@ describe("keeps a listing when in doubt", () => {
     ["a staff or principal engineer", { title: "Staff / Principal Engineer" }],
     ["a placeholder instead of pay", { salary_max: 1, salary_currency: "USD", salary_period: "year" }],
     ["pay at the floor", { salary_max: 3000, salary_currency: "USD", salary_period: "month" }],
-    ["pay in an unknown currency", { salary_max: 100_000, salary_currency: "INR", salary_period: "month" }],
+    ["pay in an unknown currency", { salary_max: 100_000, salary_currency: "JPY", salary_period: "month" }],
     ["open to India and Pakistan", { countries: ["India", "Pakistan"] }],
   ])("%s", (_, changes) => {
     expect(decide(changes).eligibility).not.toBe("excluded");
@@ -101,6 +101,53 @@ test("an excluded country with brackets or dots in its name is matched as writte
   });
   expect(eligibilityOf({ ...LISTING, description: "We are based in Congo xDRCx." }, settings).eligibility).toBe("eligible");
   expect(eligibilityOf({ ...LISTING, description: "Located in St. Kitts [and Nevis." }, settings).eligibility).toBe("excluded");
+});
+
+describe("a job or employer in an excluded country, with no list of countries", () => {
+  function wellfound(location: string, description: string) {
+    return decide({ source: "wellfound", countries: [], seniority: [], categories: [], location, description });
+  }
+
+  test.each([
+    [
+      "Remote (Everywhere)",
+      "AI Engineer (posted by Acme, an AI and mobile-first consulting firm, Gurgaon). Remote only, hires everywhere. ₹10L-₹12L per year, no equity.",
+      "Pays in the currency of India",
+    ],
+    ["Faridabad · Remote", "AI Engineer. Remote only, hires everywhere.", "The job or employer is in India"],
+    [
+      "Remote (Everywhere) or Pune",
+      "Acme (network security startup, San Jose, 11-50 people) is building a runtime for AI agents. ₹5L-₹30L, onsite in Pune or remote everywhere, full-time.",
+      "The job or employer is in India",
+    ],
+    [
+      "Remote (Everywhere) or Gurugram",
+      "Acme (trust infrastructure for India's wellness economy, 11-50 people, Gurugram). ₹7L-₹8L plus 0.1%-0.3% equity, remote everywhere or Gurugram, full-time.",
+      "The job or employer is in India",
+    ],
+    ["Remote; India", "Build our platform.", "The job or employer is in India"],
+    ["Remote", "Compensation: 18-24 LPA. Build our platform.", "Pays in the currency of India"],
+    ["Remote", "We are a fintech headquartered in Bengaluru.", "The employer is based in India"],
+  ])("%s: %s", (location, description, reason) => {
+    expect(wellfound(location, description)).toEqual({ eligibility: "excluded", eligibility_reason: reason });
+  });
+
+  test("pay stated in rupees", () => {
+    expect(decide({ salary_max: 1_200_000, salary_currency: "INR", salary_period: "year" }).eligibility_reason).toBe(
+      "Pays in the currency of India",
+    );
+  });
+
+  test.each([
+    ["Remote (Everywhere)", "AI Engineer. Remote only, hires everywhere. $60k-$80k per year."],
+    ["Remote (Everywhere)", "We sell to retailers and have customers in India, Brazil and the US."],
+    ["Remote", "Our team spans London, Bengaluru and New York."],
+    ["Remote (India or Pakistan)", "Build our platform. $3,000-$4,000 a month."],
+    ["Indianapolis, Indiana · Remote", "Build our platform."],
+    ["Remote", "Salary: 3-4 lakh PKR a month."],
+  ])("kept: %s: %s", (location, description) => {
+    expect(wellfound(location, description).eligibility).not.toBe("excluded");
+  });
 });
 
 test("converts stated pay to US dollars a month", () => {
